@@ -1,0 +1,3424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>C.A.T.S. Advanced Combat Engineering - Enhanced Edition</title>
+    <script src="https://unpkg.com/dexie@3.2.4/dist/dexie.min.js"></script>
+    <style>
+        /* Universal box-sizing for consistent layout calculations */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        /* General page and body styling for a futuristic, dark theme */
+        html, body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            height: 100%;
+            background: linear-gradient(135deg, #0a0f1c, #1a1a2e, #16213e);
+            font-family: 'Inter', 'Roboto Mono', 'Courier New', monospace;
+            user-select: none;
+            color: #eee;
+        }
+
+        /* Canvas styling for the game world */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+            filter: contrast(1.1) brightness(1.05);
+        }
+
+        /* Main container for all UI elements */
+        .game-ui {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Enhanced HUD with AI mission display */
+        .advanced-hud {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            pointer-events: auto;
+            display: grid;
+            grid-template-columns: 300px 1fr 300px;
+            gap: 20px;
+            align-items: start;
+        }
+
+        /* Base panel styling for UI components */
+        .ui-panel {
+            background: rgba(10, 20, 40, 0.85);
+            border: 1px solid rgba(0, 150, 255, 0.4);
+            border-radius: 8px;
+            padding: 15px;
+            backdrop-filter: blur(10px);
+            box-shadow: 
+                0 4px 20px rgba(0,0,0,0.3),
+                0 0 15px rgba(0, 150, 255, 0.15) inset;
+        }
+        
+        .tactical-display {
+             grid-column: 3;
+        }
+
+        /* Grid for displaying vehicle status bars */
+        .status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        /* Container for a single status bar */
+        .stat-bar {
+            height: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 6px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        /* The filled portion of a status bar */
+        .stat-fill {
+            height: 100%;
+            transition: width 0.3s ease-out;
+            position: relative;
+            background-image: linear-gradient(rgba(255,255,255,0.1) 0%, rgba(0,0,0,0.1) 100%);
+        }
+
+        /* Color coding for different status bars */
+        .stat-fill.health { background: linear-gradient(90deg, #44ff44, #66ff66); }
+        .stat-fill.shield { background: linear-gradient(90deg, #00aaff, #44ccff); }
+        .stat-fill.energy { background: linear-gradient(90deg, #0066ff, #4488ff); }
+        .stat-fill.heat { background: linear-gradient(90deg, #ff8800, #ffaa44); }
+        .stat-fill.xp { background: linear-gradient(90deg, #ff00ff, #ff66ff); }
+
+        /* Label for a status bar */
+        .stat-label {
+            font-size: 10px;
+            color: #ccc;
+            margin-bottom: 3px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: bold;
+        }
+
+        /* AI Mission Panel */
+        .ai-mission-panel {
+            background: rgba(15, 52, 96, 0.9);
+            border: 1px solid rgba(0, 255, 0, 0.4);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 10px;
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.2);
+        }
+
+        .ai-mission-text {
+            font-size: 11px;
+            color: #00ff00;
+            line-height: 1.4;
+            text-shadow: 0 0 5px rgba(0, 255, 0, 0.3);
+        }
+
+        .ai-loading {
+            color: #ffaa00;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+
+        /* Enhanced radar display */
+        .radar-display {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            width: 180px;
+            height: 120px;
+            background: rgba(0, 50, 0, 0.7);
+            border: 1px solid #00ff00;
+            border-radius: 4px;
+            overflow: hidden;
+            z-index: 101;
+            box-shadow: 
+                0 0 15px rgba(0, 255, 0, 0.2),
+                0 0 5px rgba(0, 255, 0, 0.5) inset;
+        }
+
+        #radarCanvas {
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: calc(100% - 10px);
+            height: calc(100% - 10px);
+        }
+
+        .radar-sweep {
+            position: absolute;
+            width: 2px;
+            height: 100%;
+            background: linear-gradient(to bottom, rgba(0, 255, 0, 0.5), transparent);
+            transform-origin: center;
+            animation: radarSweep 2.5s linear infinite;
+        }
+
+        @keyframes radarSweep {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* Grid for weapon selection slots */
+        .weapon-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        /* Individual weapon slot styling */
+        .weapon-slot {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            padding: 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 11px;
+            font-weight: bold;
+            text-shadow: 0 0 3px rgba(0,0,0,0.5);
+        }
+
+        .weapon-slot.active {
+            background: rgba(255, 100, 100, 0.2);
+            border-color: #ff6666;
+            box-shadow: 
+                0 0 8px rgba(255, 100, 100, 0.5),
+                0 0 15px rgba(255, 100, 100, 0.3) inset;
+            transform: scale(1.05);
+        }
+        .weapon-slot:hover:not(.active) {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.5);
+            transform: translateY(-2px);
+        }
+        .weapon-slot:active {
+            transform: scale(0.98);
+            box-shadow: 0 0 4px rgba(255, 100, 100, 0.5);
+        }
+
+        /* On-screen controls for mobile/touch */
+        .controls-advanced {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 70px);
+            gap: 10px;
+            z-index: 10;
+            pointer-events: auto;
+        }
+
+        .control-button-advanced {
+            width: 70px;
+            height: 70px;
+            background: linear-gradient(135deg, rgba(0, 100, 200, 0.8), rgba(0, 150, 255, 0.6));
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            backdrop-filter: blur(10px);
+            box-shadow: 
+                0 4px 15px rgba(0, 0, 0, 0.4),
+                0 0 10px rgba(0, 150, 255, 0.3) inset;
+            text-shadow: 0 0 5px rgba(0,0,0,0.7);
+        }
+
+        .control-button-advanced:active {
+            transform: scale(0.95);
+            box-shadow: 
+                0 2px 8px rgba(0, 0, 0, 0.6),
+                0 0 5px rgba(0, 150, 255, 0.5) inset;
+        }
+        
+        .control-button-advanced.cooldown::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            border-radius: 50%;
+            animation: radialWipe 10s linear forwards;
+        }
+
+        @keyframes radialWipe {
+            from { clip-path: circle(0% at 50% 50%); }
+            to { clip-path: circle(100% at 50% 50%); }
+        }
+
+        .control-label {
+            font-size: 9px;
+            margin-top: 2px;
+            opacity: 0.8;
+        }
+        
+        /* Physics debug panel */
+        .physics-debug {
+            position: absolute;
+            top: 50%;
+            right: 20px;
+            transform: translateY(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            color: #00ff00;
+            min-width: 200px;
+            display: none;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+
+        /* Overlay for mission notifications */
+        .mission-overlay {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.95);
+            border: 2px solid #00ff00;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            color: #fff;
+            z-index: 1000;
+            min-width: 400px;
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.5);
+            animation: fadeInOut 2.5s ease-in-out forwards;
+        }
+        @keyframes fadeInOut {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+            20% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
+        }
+
+        .mission-title {
+            font-size: 24px;
+            margin-bottom: 15px;
+            color: #00ff00;
+            text-shadow: 0 0 10px #00ff00;
+        }
+
+        /* Main menu screen */
+        .menu-advanced {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(0, 0, 0, 0.98), rgba(20, 20, 40, 0.95));
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+            animation: menuFadeIn 0.5s ease-out forwards;
+        }
+        @keyframes menuFadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .menu-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 30px;
+            max-width: 800px;
+            width: 100%;
+            padding: 20px;
+        }
+
+        .menu-section {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 
+                0 4px 15px rgba(0,0,0,0.3),
+                0 0 10px rgba(255,255,255,0.1) inset;
+        }
+        
+        .menu-button {
+            width: 100%; 
+            height: 40px; 
+            border-radius: 8px; 
+            margin: 5px 0;
+            background: linear-gradient(135deg, rgba(0, 100, 200, 0.7), rgba(0, 150, 255, 0.5));
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0,0,0,0.5);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .menu-button:hover {
+            background: linear-gradient(135deg, rgba(0, 120, 220, 0.8), rgba(0, 170, 255, 0.7));
+            border-color: #fff;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .menu-button:active {
+            transform: translateY(0);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+
+        .section-title {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #00ff00;
+            border-bottom: 1px solid rgba(0, 255, 0, 0.3);
+            padding-bottom: 5px;
+            text-shadow: 0 0 8px rgba(0, 255, 0, 0.5);
+        }
+
+        /* Vehicle Customization Menu Styling */
+        .customization-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(0, 0, 0, 0.98), rgba(20, 20, 40, 0.95));
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+            color: #eee;
+            padding: 20px;
+            box-sizing: border-box;
+            animation: menuFadeIn 0.5s ease-out forwards;
+        }
+
+        .customization-content {
+            background: rgba(10, 20, 40, 0.9);
+            border: 1px solid rgba(0, 150, 255, 0.4);
+            border-radius: 10px;
+            padding: 30px;
+            max-width: 900px;
+            width: 100%;
+            box-shadow: 
+                0 5px 25px rgba(0,0,0,0.5),
+                0 0 20px rgba(0, 150, 255, 0.2) inset;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+
+        .customization-section {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .customization-section h3 {
+            font-size: 22px;
+            color: #00ff00;
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(0, 255, 0, 0.3);
+            padding-bottom: 5px;
+            text-shadow: 0 0 8px rgba(0, 255, 0, 0.5);
+        }
+
+        .customization-option-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .customization-option {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 5px;
+            padding: 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 14px;
+            font-weight: bold;
+            text-shadow: 0 0 3px rgba(0,0,0,0.5);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .customization-option.selected {
+            background: rgba(0, 150, 255, 0.3);
+            border-color: #00aaff;
+            box-shadow: 
+                0 0 10px rgba(0, 150, 255, 0.6),
+                0 0 15px rgba(0, 150, 255, 0.4) inset;
+            transform: scale(1.02);
+        }
+
+        .customization-option.locked {
+            opacity: 0.4;
+            cursor: not-allowed;
+            border-color: #666;
+        }
+
+        .customization-option.locked::after {
+            content: "🔒";
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            font-size: 12px;
+        }
+
+        .customization-option:hover:not(.selected):not(.locked) {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.5);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+        }
+        .customization-option:active:not(.locked) {
+            transform: scale(0.98);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        .customization-stats {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(0, 255, 0, 0.3);
+            border-radius: 5px;
+            padding: 15px;
+            font-size: 14px;
+            line-height: 1.6;
+            box-shadow: inset 0 0 10px rgba(0, 255, 0, 0.1);
+        }
+
+        .customization-stats div {
+            margin-bottom: 5px;
+        }
+
+        .customization-stats span {
+            color: #00ff00;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0, 255, 0, 0.3);
+        }
+
+        .customization-actions {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .customization-actions button {
+            padding: 12px 25px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-shadow: 0 0 5px rgba(0,0,0,0.5);
+        }
+
+        .customization-actions button.confirm {
+            background: linear-gradient(135deg, #00ff00, #00cc00);
+            color: #0a0f1c;
+            box-shadow: 0 4px 10px rgba(0, 255, 0, 0.3);
+        }
+
+        .customization-actions button.confirm:hover {
+            background: linear-gradient(135deg, #00cc00, #009900);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0, 255, 0, 0.5);
+        }
+        .customization-actions button.confirm:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 5px rgba(0, 255, 0, 0.3);
+        }
+
+        .customization-actions button.cancel {
+            background: linear-gradient(135deg, #cc0000, #990000);
+            color: white;
+            box-shadow: 0 4px 10px rgba(255, 0, 0, 0.3);
+        }
+
+        .customization-actions button.cancel:hover {
+            background: linear-gradient(135deg, #990000, #660000);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(255, 0, 0, 0.5);
+        }
+        .customization-actions button.cancel:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 5px rgba(255, 0, 0, 0.3);
+        }
+
+        /* Settings Menu Styling */
+        .settings-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(0, 0, 0, 0.98), rgba(20, 20, 40, 0.95));
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1001;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+            color: #eee;
+            padding: 20px;
+            box-sizing: border-box;
+            animation: menuFadeIn 0.5s ease-out forwards;
+        }
+
+        .settings-content {
+            background: rgba(10, 20, 40, 0.9);
+            border: 1px solid rgba(0, 150, 255, 0.4);
+            border-radius: 10px;
+            padding: 30px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 
+                0 5px 25px rgba(0,0,0,0.5),
+                0 0 20px rgba(0, 150, 255, 0.2) inset;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .settings-content h3 {
+            font-size: 22px;
+            color: #00ff00;
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(0, 255, 0, 0.3);
+            padding-bottom: 5px;
+            text-shadow: 0 0 8px rgba(0, 255, 0, 0.5);
+        }
+
+        .setting-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .setting-item:last-child {
+            border-bottom: none;
+        }
+
+        .setting-item label {
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .setting-item input[type="range"] {
+            width: 60%;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 8px;
+            background: rgba(0, 150, 255, 0.3);
+            border-radius: 5px;
+            outline: none;
+            transition: opacity .2s;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        .setting-item input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #00aaff;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(0, 150, 255, 0.5);
+            transition: background 0.2s ease, box-shadow 0.2s ease;
+        }
+        .setting-item input[type="range"]::-webkit-slider-thumb:hover {
+            background: #44ccff;
+            box-shadow: 0 0 10px rgba(0, 150, 255, 0.8);
+        }
+
+        .setting-item input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #00aaff;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(0, 150, 255, 0.5);
+            transition: background 0.2s ease, box-shadow 0.2s ease;
+        }
+        .setting-item input[type="range"]::-moz-range-thumb:hover {
+            background: #44ccff;
+            box-shadow: 0 0 10px rgba(0, 150, 255, 0.8);
+        }
+
+        .settings-actions {
+            display: flex;
+            justify-content: center;
+            margin-top: 20px;
+        }
+
+        .settings-actions button {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            background: linear-gradient(135deg, rgba(0, 100, 200, 0.7), rgba(0, 150, 255, 0.5));
+            color: white;
+            transition: all 0.2s ease;
+            text-shadow: 0 0 5px rgba(0,0,0,0.5);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+
+        .settings-actions button:hover {
+            background: linear-gradient(135deg, rgba(0, 120, 220, 0.8), rgba(0, 170, 255, 0.7));
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .settings-actions button:active {
+            transform: translateY(0);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        /* Achievement notification */
+        .achievement-notification {
+            position: fixed;
+            top: 100px;
+            right: 20px;
+            background: linear-gradient(135deg, #ff6600, #ff9900);
+            border: 2px solid #ffcc00;
+            border-radius: 10px;
+            padding: 15px;
+            min-width: 250px;
+            box-shadow: 0 5px 20px rgba(255, 102, 0, 0.5);
+            transform: translateX(300px);
+            transition: transform 0.5s ease;
+            z-index: 1500;
+        }
+
+        .achievement-notification.show {
+            transform: translateX(0);
+        }
+
+        .achievement-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 5px;
+        }
+
+        .achievement-desc {
+            font-size: 12px;
+            color: #ffe6cc;
+        }
+
+        /* Progress indicators */
+        .progress-indicator {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #00ff00;
+            border-radius: 20px;
+            padding: 10px 20px;
+            display: none;
+        }
+
+        .progress-bar {
+            width: 200px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00ff00, #44ff44);
+            transition: width 0.3s ease;
+        }
+
+        /* Common hidden class */
+        .hidden { display: none !important; }
+
+        /* Floating damage numbers */
+        .damage-indicator {
+            position: absolute;
+            font-weight: bold;
+            font-size: 18px;
+            pointer-events: none;
+            animation: damageFloat 1s ease-out forwards;
+            text-shadow: 0 0 5px #000;
+            z-index: 200;
+        }
+        .damage-indicator.damage { color: #ff4444; }
+        .damage-indicator.heal { color: #44ff44; }
+        .damage-indicator.xp { color: #ff00ff; }
+
+        @keyframes damageFloat {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-50px); }
+        }
+
+        /* Particle specific CSS */
+        .muzzle-particle, .spark-particle {
+            position: absolute;
+            border-radius: 50%;
+            opacity: 1;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        .muzzle-particle {
+            animation: fadeOutScale 0.2s forwards;
+            border-radius: 2px;
+        }
+
+        .spark-particle {
+            animation: sparkMoveFade 0.3s ease-out forwards;
+        }
+
+        @keyframes fadeOutScale {
+            0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(2); }
+        }
+        @keyframes sparkMoveFade {
+            0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+        }
+
+        /* Shockwave specific CSS */
+        .shockwave {
+            position: absolute;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 165, 0, 0.8);
+            animation: shockwaveExpand 0.5s ease-out forwards;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+        }
+
+        @keyframes shockwaveExpand {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0.8; border-width: 2px; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 0; border-width: 0px; }
+        }
+
+        /* Media queries for responsiveness */
+        @media (max-width: 768px) {
+            .advanced-hud {
+                grid-template-columns: 1fr;
+                gap: 10px;
+                top: 10px;
+                left: 10px;
+                right: 10px;
+            }
+
+            .ui-panel {
+                padding: 10px;
+            }
+
+            .radar-display {
+                top: 10px;
+                left: 10px;
+                width: 150px;
+                height: 100px;
+            }
+
+            #radarCanvas {
+                width: calc(100% - 6px);
+                height: calc(100% - 6px);
+            }
+
+            .tactical-display {
+                grid-column: 1;
+            }
+
+            .controls-advanced {
+                bottom: 10px;
+                right: 10px;
+                grid-template-columns: repeat(3, 60px);
+                gap: 8px;
+            }
+
+            .control-button-advanced {
+                width: 60px;
+                height: 60px;
+                font-size: 20px;
+            }
+
+            .menu-grid {
+                grid-template-columns: 1fr;
+                gap: 20px;
+                padding: 10px;
+            }
+
+            .mission-overlay {
+                min-width: unset;
+                width: 90%;
+                padding: 20px;
+            }
+
+            .customization-content {
+                grid-template-columns: 1fr;
+                padding: 20px;
+                gap: 20px;
+            }
+
+            .customization-actions {
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .customization-actions button {
+                width: 100%;
+            }
+
+            .settings-content {
+                padding: 20px;
+                width: 90%;
+            }
+
+            .setting-item {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 5px;
+            }
+
+            .setting-item input[type="range"] {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div class="game-ui">
+        <!-- Top HUD -->
+        <div class="advanced-hud">
+            <!-- Left Panel: Vehicle Status -->
+            <div class="vehicle-status ui-panel">
+                <div class="status-grid">
+                    <div>
+                        <div class="stat-label">Hull</div>
+                        <div class="stat-bar"><div class="stat-fill health" id="hullFill"></div></div>
+                    </div>
+                    <div>
+                        <div class="stat-label">Shield</div>
+                        <div class="stat-bar"><div class="stat-fill shield" id="shieldFill"></div></div>
+                    </div>
+                    <div>
+                        <div class="stat-label">Power Core</div>
+                        <div class="stat-bar"><div class="stat-fill energy" id="powerFill"></div></div>
+                    </div>
+                    <div>
+                        <div class="stat-label">Heat Level</div>
+                        <div class="stat-bar"><div class="stat-fill heat" id="heatFill"></div></div>
+                    </div>
+                </div>
+                
+                <!-- Enhanced Player Level and XP -->
+                <div style="margin-top: 10px;">
+                    <div class="stat-label">Level <span id="playerLevel">1</span> | XP</div>
+                    <div class="stat-bar"><div class="stat-fill xp" id="xpFill"></div></div>
+                </div>
+                
+                <!-- AI Mission Brief -->
+                <div class="ai-mission-panel">
+                    <div class="ai-mission-text" id="aiMissionText">
+                        <span class="ai-loading">◆ Initializing mission briefing...</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Center Panel: Score and Mission Objectives -->
+            <div style="text-align: center;">
+                <div style="color: #00ff00; font-size: 24px; font-weight: bold; text-shadow: 0 0 10px #00ff00;" id="scoreDisplay">SCORE: 0</div>
+                <div style="color: #ffff00; font-size: 16px; margin-top: 5px;" id="scrapDisplay">SCRAP: 0</div>
+                <div style="color: #ff00ff; font-size: 14px; margin-top: 5px;" id="creditsDisplay">CREDITS: 1000</div>
+                <div style="color: #ccc; font-size: 14px; margin-top: 5px;" id="missionStatus">Mission: Eliminate Hostiles</div>
+            </div>
+            
+            <!-- Right Panel: Tactical Display -->
+            <div class="tactical-display ui-panel">
+                <div class="weapon-selector">
+                    <div class="weapon-slot active" data-weapon="0">
+                        <div>KINETIC</div>
+                        <div style="font-size: 9px;" id="kineticAmmo">&infin;</div>
+                    </div>
+                    <div class="weapon-slot" data-weapon="1">
+                        <div>EXPLOSIVE</div>
+                        <div style="font-size: 9px;" id="explosiveAmmo">12</div>
+                    </div>
+                    <div class="weapon-slot" data-weapon="2">
+                        <div>ENERGY</div>
+                        <div style="font-size: 9px;" id="energyAmmo">50</div>
+                    </div>
+                </div>
+                <div style="font-size: 12px; color: #ccc;">
+                    <div>Enemies: <span id="enemyCount">0</span></div>
+                    <div>Wave: <span id="waveNumber">1</span></div>
+                    <div>Kills: <span id="killCount">0</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Radar display -->
+        <div class="radar-display">
+            <div class="radar-sweep"></div>
+            <canvas id="radarCanvas" width="180" height="120"></canvas>
+        </div>
+
+        <!-- Bottom-Right Panel: On-screen Controls -->
+        <div class="controls-advanced">
+             <div class="control-button-advanced" id="moveLeft">◄</div>
+             <div class="control-button-advanced" id="moveRight">►</div>
+             <div class="control-button-advanced" id="specialAbility">🛡️</div>
+        </div>
+
+        <!-- Progress Indicator -->
+        <div class="progress-indicator" id="progressIndicator">
+            <div id="progressText">Loading...</div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </div>
+
+        <!-- Physics Debug Panel -->
+        <div class="physics-debug" id="physicsDebug">
+            <div>FPS: <span id="fpsCounter">60</span></div>
+            <div>Bodies: <span id="bodyCount">0</span></div>
+            <div>Velocity: <span id="velocityDisplay">0.0</span></div>
+            <div>AI Calls: <span id="aiCallsCount">0</span></div>
+            <div>DB Ops: <span id="dbOpsCount">0</span></div>
+        </div>
+    </div>
+
+    <!-- Achievement Notification -->
+    <div class="achievement-notification" id="achievementNotification">
+        <div class="achievement-title" id="achievementTitle">Achievement Unlocked!</div>
+        <div class="achievement-desc" id="achievementDesc">First Kill</div>
+    </div>
+
+    <!-- Main Menu Overlay -->
+    <div class="menu-advanced" id="mainMenu">
+        <div style="color: #00ff00; font-size: 48px; font-weight: bold; margin-bottom: 40px; text-shadow: 0 0 20px #00ff00;">
+            C.A.T.S. ENHANCED
+        </div>
+        <div class="menu-grid">
+            <div class="menu-section">
+                <div class="section-title">COMBAT OPERATIONS</div>
+                <button class="menu-button" onclick="game.showCustomizationMenu()">Skirmish Battle</button>
+                <button class="menu-button" onclick="game.initializeBattle('survival')">Survival Mode</button>
+                <button class="menu-button" onclick="game.showCareer()">Career Mode</button>
+            </div>
+            <div class="menu-section">
+                <div class="section-title">WORKSHOP & DATA</div>
+                <button class="menu-button" onclick="game.showVehicleDesigner()">Vehicle Designer</button>
+                <button class="menu-button" onclick="game.showAchievements()">Achievements</button>
+                <button class="menu-button" onclick="game.showLeaderboards()">Leaderboards</button>
+            </div>
+            <div class="menu-section">
+                <div class="section-title">SYSTEM CONFIGURATION</div>
+                <button class="menu-button" onclick="game.toggleDebug()">Toggle Debug Panel</button>
+                <button class="menu-button" onclick="game.showSettingsMenu()">Settings</button>
+            </div>
+            <div class="menu-section">
+                <div class="section-title">AI INTELLIGENCE</div>
+                <button class="menu-button" onclick="game.generateMissionBrief()">Generate Mission</button>
+                <button class="menu-button" onclick="game.showTacticalAnalysis()">Tactical Analysis</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vehicle Customization Menu -->
+    <div class="customization-menu hidden" id="vehicleCustomizationMenu">
+        <div class="customization-content">
+            <div class="customization-section">
+                <h3>Select Chassis</h3>
+                <div class="customization-option-grid" id="chassisOptions">
+                    <!-- Chassis options will be dynamically inserted here -->
+                </div>
+                <h3>Current Stats</h3>
+                <div class="customization-stats" id="currentStats">
+                    <div>Health: <span id="statHealth">0</span></div>
+                    <div>Armor: <span id="statArmor">0</span></div>
+                    <div>Power: <span id="statPower">0</span></div>
+                    <div>Cost: <span id="statCost">0</span> Credits</div>
+                </div>
+            </div>
+            <div class="customization-section">
+                <h3>Select Weapons (Max 3)</h3>
+                <div class="customization-option-grid" id="weaponOptions">
+                    <!-- Weapon options will be dynamically inserted here -->
+                </div>
+                <h3>Selected Weapons</h3>
+                <div class="customization-stats" id="selectedWeaponsDisplay">
+                    <!-- Selected weapons will be dynamically inserted here -->
+                </div>
+            </div>
+            <div class="customization-actions">
+                <button class="confirm" onclick="game.applyCustomization()">Confirm Build & Start Skirmish</button>
+                <button class="cancel" onclick="game.hideCustomizationMenu()">Back to Main Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Menu -->
+    <div class="settings-menu hidden" id="settingsMenu">
+        <div class="settings-content">
+            <h3>Game Settings</h3>
+            <div class="setting-item">
+                <label for="masterVolume">Master Volume:</label>
+                <input type="range" id="masterVolume" min="0" max="1" step="0.05" value="0.2">
+            </div>
+            <div class="setting-item">
+                <label>Debug Panel:</label>
+                <button id="toggleDebugButton" onclick="game.toggleDebug()">Toggle</button>
+            </div>
+            <div class="setting-item">
+                <label for="aiFrequency">AI Brief Frequency:</label>
+                <input type="range" id="aiFrequency" min="5" max="60" step="5" value="15">
+            </div>
+            <div class="setting-item">
+                <label>Reset Progress:</label>
+                <button onclick="game.resetProgress()" style="background: #cc0000; color: white; border: none; padding: 5px 10px; border-radius: 4px;">Reset All</button>
+            </div>
+            <div class="settings-actions">
+                <button onclick="game.hideSettingsMenu()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Matter.js physics library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <script>
+        // Matter.js modules for easy access
+        const { Engine, Render, Runner, World, Bodies, Body, Composite, Constraint, Events, Mouse, MouseConstraint, Vector, Query, Vertices } = Matter;
+
+        // Set up poly-decomp for complex terrain generation
+        if (typeof decomp !== 'undefined') {
+            Matter.Common.setDecomp(decomp);
+        }
+
+        /**
+         * @class EnhancedDataManager
+         * @description Manages persistent data storage using Dexie.js and WebSIM's database endpoint
+         */
+        class EnhancedDataManager {
+            constructor() {
+                this.dbOperations = 0;
+                this.isReady = false;
+                this.initPromise = this.initializeDatabase();
+            }
+
+            async initializeDatabase() {
+                try {
+                    // Check if Dexie is available
+                    if (typeof Dexie === 'undefined') {
+                        console.warn('Dexie not available, using fallback storage');
+                        this.createFallbackStorage();
+                        return;
+                    }
+
+                    // Initialize Dexie database
+                    this.db = new Dexie('CATSEnhancedDB');
+                    this.db.version(1).stores({
+                        playerData: 'id, level, xp, credits, totalKills, totalDamage, gamesPlayed, unlocks',
+                        vehicles: '++id, name, chassisType, weapons, dateCreated, performance',
+                        achievements: '++id, name, description, unlocked, dateUnlocked, xpReward',
+                        gameHistory: '++id, mode, score, kills, survivalTime, dateCompleted',
+                        settings: 'key, value',
+                        aiResponses: '++id, prompt, response, timestamp, category'
+                    });
+
+                    await this.db.open();
+                    await this.initializeDefaultData();
+                    this.isReady = true;
+                    console.log('Database initialized successfully');
+                } catch (error) {
+                    console.error('Failed to initialize database:', error);
+                    // Create fallback in-memory storage
+                    this.createFallbackStorage();
+                }
+            }
+
+            createFallbackStorage() {
+                // Fallback storage for when Dexie fails
+                this.fallbackData = {
+                    playerData: { 
+                        id: 1, 
+                        level: 1, 
+                        xp: 0, 
+                        credits: 1000, 
+                        totalKills: 0, 
+                        totalDamage: 0, 
+                        gamesPlayed: 0, 
+                        unlocks: ['light_chassis', 'kinetic_weapon'] 
+                    },
+                    achievements: [
+                        { id: 1, name: 'First Blood', description: 'Destroy your first enemy', unlocked: false, xpReward: 50 },
+                        { id: 2, name: 'Survivor', description: 'Survive 5 waves', unlocked: false, xpReward: 100 },
+                        { id: 3, name: 'Destroyer', description: 'Deal 1000 total damage', unlocked: false, xpReward: 150 },
+                        { id: 4, name: 'Veteran', description: 'Reach level 10', unlocked: false, xpReward: 200 },
+                        { id: 5, name: 'Credits Collector', description: 'Accumulate 10000 credits', unlocked: false, xpReward: 100 },
+                        { id: 6, name: 'Weapon Master', description: 'Unlock all weapons', unlocked: false, xpReward: 300 }
+                    ],
+                    gameHistory: [],
+                    settings: [],
+                    aiResponses: []
+                };
+                this.isReady = true;
+                console.warn('Using fallback storage - progress will not persist between sessions');
+            }
+
+            async ensureReady() {
+                if (!this.isReady) {
+                    await this.initPromise;
+                }
+            }
+
+            async initializeDefaultData() {
+                try {
+                    // Initialize player data if not exists
+                    const playerData = await this.db.playerData.get(1);
+                    if (!playerData) {
+                        await this.db.playerData.add({
+                            id: 1,
+                            level: 1,
+                            xp: 0,
+                            credits: 1000,
+                            totalKills: 0,
+                            totalDamage: 0,
+                            gamesPlayed: 0,
+                            unlocks: ['light_chassis', 'kinetic_weapon']
+                        });
+                    }
+
+                    // Initialize default achievements
+                    const achievementCount = await this.db.achievements.count();
+                    if (achievementCount === 0) {
+                        const defaultAchievements = [
+                            { name: 'First Blood', description: 'Destroy your first enemy', unlocked: false, xpReward: 50 },
+                            { name: 'Survivor', description: 'Survive 5 waves', unlocked: false, xpReward: 100 },
+                            { name: 'Destroyer', description: 'Deal 1000 total damage', unlocked: false, xpReward: 150 },
+                            { name: 'Veteran', description: 'Reach level 10', unlocked: false, xpReward: 200 },
+                            { name: 'Credits Collector', description: 'Accumulate 10000 credits', unlocked: false, xpReward: 100 },
+                            { name: 'Weapon Master', description: 'Unlock all weapons', unlocked: false, xpReward: 300 }
+                        ];
+                        await this.db.achievements.bulkAdd(defaultAchievements);
+                    }
+
+                    this.dbOperations++;
+                } catch (error) {
+                    console.error('Error initializing default data:', error);
+                    // Don't throw here, let the fallback system handle it
+                }
+            }
+
+            async getPlayerData() {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    return this.fallbackData.playerData;
+                }
+                
+                try {
+                    return await this.db.playerData.get(1);
+                } catch (error) {
+                    console.warn('Database error, using fallback:', error);
+                    return this.fallbackData?.playerData || { id: 1, level: 1, xp: 0, credits: 1000, totalKills: 0, totalDamage: 0, gamesPlayed: 0, unlocks: ['light_chassis', 'kinetic_weapon'] };
+                }
+            }
+
+            async updatePlayerData(data) {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    Object.assign(this.fallbackData.playerData, data);
+                    return;
+                }
+                
+                try {
+                    return await this.db.playerData.update(1, data);
+                } catch (error) {
+                    console.warn('Database error during update:', error);
+                }
+            }
+
+            async addGameHistory(gameData) {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    this.fallbackData.gameHistory.push({ ...gameData, id: Date.now() });
+                    return;
+                }
+                
+                try {
+                    return await this.db.gameHistory.add(gameData);
+                } catch (error) {
+                    console.warn('Database error during game history add:', error);
+                }
+            }
+
+            async getAchievements() {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    return this.fallbackData.achievements;
+                }
+                
+                try {
+                    return await this.db.achievements.toArray();
+                } catch (error) {
+                    console.warn('Database error getting achievements:', error);
+                    return [];
+                }
+            }
+
+            async unlockAchievement(name) {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    const achievement = this.fallbackData.achievements.find(a => a.name === name);
+                    if (achievement && !achievement.unlocked) {
+                        achievement.unlocked = true;
+                        achievement.dateUnlocked = new Date();
+                        return achievement;
+                    }
+                    return null;
+                }
+                
+                try {
+                    const achievement = await this.db.achievements.where('name').equals(name).first();
+                    if (achievement && !achievement.unlocked) {
+                        await this.db.achievements.update(achievement.id, { 
+                            unlocked: true, 
+                            dateUnlocked: new Date() 
+                        });
+                        return achievement;
+                    }
+                    return null;
+                } catch (error) {
+                    console.warn('Database error unlocking achievement:', error);
+                    return null;
+                }
+            }
+
+            async saveVehicleDesign(vehicle) {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    return; // Skip saving in fallback mode
+                }
+                
+                try {
+                    return await this.db.vehicles.add(vehicle);
+                } catch (error) {
+                    console.warn('Database error saving vehicle:', error);
+                }
+            }
+
+            async getLeaderboard(mode = 'all', limit = 10) {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    let games = this.fallbackData.gameHistory;
+                    if (mode !== 'all') {
+                        games = games.filter(g => g.mode === mode);
+                    }
+                    return games.sort((a, b) => b.score - a.score).slice(0, limit);
+                }
+                
+                try {
+                    let query = this.db.gameHistory;
+                    if (mode !== 'all') {
+                        query = query.where('mode').equals(mode);
+                    }
+                    return await query.orderBy('score').reverse().limit(limit).toArray();
+                } catch (error) {
+                    console.warn('Database error getting leaderboard:', error);
+                    return [];
+                }
+            }
+
+            async cacheAIResponse(prompt, response, category = 'general') {
+                await this.ensureReady();
+                this.dbOperations++;
+                
+                if (this.fallbackData) {
+                    this.fallbackData.aiResponses.push({
+                        id: Date.now(),
+                        prompt,
+                        response,
+                        timestamp: new Date(),
+                        category
+                    });
+                    return;
+                }
+                
+                try {
+                    return await this.db.aiResponses.add({
+                        prompt,
+                        response,
+                        timestamp: new Date(),
+                        category
+                    });
+                } catch (error) {
+                    console.warn('Database error caching AI response:', error);
+                }
+            }
+
+            async getCachedAIResponse(prompt, category = 'general', maxAge = 3600000) {
+                await this.ensureReady();
+                this.dbOperations++;
+                const cutoff = new Date(Date.now() - maxAge);
+                
+                if (this.fallbackData) {
+                    return this.fallbackData.aiResponses.find(item => 
+                        item.prompt === prompt && 
+                        item.category === category && 
+                        item.timestamp > cutoff
+                    );
+                }
+                
+                try {
+                    return await this.db.aiResponses
+                        .where(['prompt', 'category'])
+                        .equals([prompt, category])
+                        .and(item => item.timestamp > cutoff)
+                        .first();
+                } catch (error) {
+                    console.warn('Database error getting cached response:', error);
+                    return null;
+                }
+            }
+        }
+
+        /**
+         * @class AdvancedAIManager
+         * @description Manages AI-powered content generation using WebSIM's AI endpoint
+         */
+        class AdvancedAIManager {
+            constructor(dataManager) {
+                this.dataManager = dataManager;
+                this.aiCalls = 0;
+                this.isGenerating = false;
+            }
+
+            async generateMissionBrief(context = {}) {
+                if (this.isGenerating) return "◆ AI processing previous request...";
+                
+                this.isGenerating = true;
+                this.aiCalls++;
+
+                const prompt = `Generate a brief, tactical mission briefing for a combat vehicle scenario. Context: Wave ${context.wave || 1}, Player Level ${context.level || 1}, ${context.enemyCount || 'Unknown'} hostiles detected. Keep it under 100 words, use military/tactical language, include specific tactical advice. Format as a single paragraph.`;
+
+                try {
+                    // Check cache first
+                    const cached = await this.dataManager.getCachedAIResponse(prompt, 'mission', 300000); // 5 min cache
+                    if (cached) {
+                        this.isGenerating = false;
+                        return cached.response;
+                    }
+
+                    const response = await fetch('/api/ai_completion', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            prompt: prompt,
+                            max_tokens: 150,
+                            temperature: 0.8
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        const briefing = data.completion || data.response || "◆ Mission parameters nominal. Engage hostiles with precision.";
+                        
+                        // Cache the response
+                        await this.dataManager.cacheAIResponse(prompt, briefing, 'mission');
+                        
+                        this.isGenerating = false;
+                        return `◆ ${briefing}`;
+                    }
+                } catch (error) {
+                    console.warn('AI generation failed:', error);
+                }
+
+                this.isGenerating = false;
+                return this.getFallbackMissionBrief(context);
+            }
+
+            getFallbackMissionBrief(context) {
+                const briefings = [
+                    "Hostile vehicles detected on approach vector. Maintain defensive posture and engage at optimal range.",
+                    "Multiple enemy signatures confirmed. Prioritize high-value targets and conserve ammunition.",
+                    "Terrain analysis suggests advantageous positioning available. Exploit elevation for tactical superiority.",
+                    "Enemy formation indicates coordinated assault. Disrupt their formation with precision strikes.",
+                    "Heat signatures suggest enemy overheating. Exploit thermal vulnerabilities during engagement.",
+                    "Long-range sensors detect heavy armor. Switch to armor-piercing rounds for maximum effectiveness."
+                ];
+                return `◆ ${briefings[Math.floor(Math.random() * briefings.length)]}`;
+            }
+
+            async generateTacticalAnalysis(playerStats, enemyData) {
+                this.aiCalls++;
+                const prompt = `Analyze this combat scenario and provide tactical recommendations: Player has ${playerStats.health}% health, ${playerStats.ammo} rounds remaining, facing ${enemyData.count} enemies with ${enemyData.avgHealth}% average health. Provide 3 specific tactical recommendations.`;
+
+                try {
+                    const response = await fetch('/api/ai_completion', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            prompt: prompt,
+                            max_tokens: 200,
+                            temperature: 0.7
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        return data.completion || data.response || this.getFallbackTacticalAnalysis();
+                    }
+                } catch (error) {
+                    console.warn('Tactical analysis failed:', error);
+                }
+
+                return this.getFallbackTacticalAnalysis();
+            }
+
+            getFallbackTacticalAnalysis() {
+                return "1. Maintain optimal firing distance\n2. Prioritize damaged enemies\n3. Conserve special abilities for critical moments";
+            }
+
+            async generateVehicleDescription(chassisType, weapons) {
+                this.aiCalls++;
+                const prompt = `Create a brief, technical description for a combat vehicle with ${chassisType} chassis and weapons: ${weapons.join(', ')}. Use military/engineering terminology. 50 words max.`;
+
+                try {
+                    const cached = await this.dataManager.getCachedAIResponse(prompt, 'vehicle', 1800000); // 30 min cache
+                    if (cached) return cached.response;
+
+                    const response = await fetch('/api/ai_completion', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            prompt: prompt,
+                            max_tokens: 80,
+                            temperature: 0.6
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        const description = data.completion || data.response;
+                        await this.dataManager.cacheAIResponse(prompt, description, 'vehicle');
+                        return description;
+                    }
+                } catch (error) {
+                    console.warn('Vehicle description generation failed:', error);
+                }
+
+                return `Advanced ${chassisType} combat platform equipped with ${weapons.length} weapon systems for multi-role engagement capabilities.`;
+            }
+        }
+
+        /**
+         * @class ProgressionSystem
+         * @description Manages player progression, unlocks, and achievements
+         */
+        class ProgressionSystem {
+            constructor(dataManager) {
+                this.dataManager = dataManager;
+                this.xpTable = this.generateXPTable();
+            }
+
+            generateXPTable() {
+                const table = [];
+                for (let level = 1; level <= 100; level++) {
+                    table[level] = Math.floor(100 * Math.pow(1.15, level - 1));
+                }
+                return table;
+            }
+
+            async awardXP(amount, reason = '') {
+                const playerData = await this.dataManager.getPlayerData();
+                const newXP = playerData.xp + amount;
+                const oldLevel = playerData.level;
+                const newLevel = this.calculateLevel(newXP);
+
+                await this.dataManager.updatePlayerData({
+                    xp: newXP,
+                    level: newLevel
+                });
+
+                // Show XP indicator
+                this.showXPIndicator(amount);
+
+                // Check for level up
+                if (newLevel > oldLevel) {
+                    await this.handleLevelUp(newLevel);
+                }
+
+                return { newXP, newLevel, leveledUp: newLevel > oldLevel };
+            }
+
+            calculateLevel(xp) {
+                for (let level = 1; level < this.xpTable.length; level++) {
+                    if (xp < this.xpTable[level]) {
+                        return level;
+                    }
+                }
+                return 100; // Max level
+            }
+
+            getXPForNextLevel(currentLevel) {
+                return this.xpTable[currentLevel + 1] || this.xpTable[100];
+            }
+
+            getXPProgress(xp, level) {
+                const currentLevelXP = this.xpTable[level] || 0;
+                const nextLevelXP = this.getXPForNextLevel(level);
+                const progress = (xp - currentLevelXP) / (nextLevelXP - currentLevelXP);
+                return Math.max(0, Math.min(1, progress));
+            }
+
+            async handleLevelUp(newLevel) {
+                game.showNotification(`LEVEL UP! Now Level ${newLevel}`, 3000);
+                
+                // Unlock new content based on level
+                const unlocks = this.getUnlocksForLevel(newLevel);
+                if (unlocks.length > 0) {
+                    const playerData = await this.dataManager.getPlayerData();
+                    const newUnlocks = [...new Set([...playerData.unlocks, ...unlocks])];
+                    await this.dataManager.updatePlayerData({ unlocks: newUnlocks });
+                    
+                    game.showNotification(`Unlocked: ${unlocks.join(', ')}`, 2000);
+                }
+
+                // Award credits
+                const creditReward = newLevel * 100;
+                await this.awardCredits(creditReward);
+            }
+
+            getUnlocksForLevel(level) {
+                const unlocks = [];
+                if (level >= 3) unlocks.push('medium_chassis');
+                if (level >= 5) unlocks.push('explosive_weapon');
+                if (level >= 7) unlocks.push('heavy_chassis');
+                if (level >= 10) unlocks.push('energy_weapon');
+                if (level >= 15) unlocks.push('advanced_weapons');
+                return unlocks;
+            }
+
+            async awardCredits(amount) {
+                const playerData = await this.dataManager.getPlayerData();
+                await this.dataManager.updatePlayerData({
+                    credits: playerData.credits + amount
+                });
+                this.showCreditsIndicator(amount);
+            }
+
+            async checkAchievements(stats) {
+                const achievements = await this.dataManager.getAchievements();
+                
+                for (const achievement of achievements) {
+                    if (achievement.unlocked) continue;
+                    
+                    let shouldUnlock = false;
+                    
+                    switch (achievement.name) {
+                        case 'First Blood':
+                            shouldUnlock = stats.totalKills >= 1;
+                            break;
+                        case 'Survivor':
+                            shouldUnlock = stats.maxWave >= 5;
+                            break;
+                        case 'Destroyer':
+                            shouldUnlock = stats.totalDamage >= 1000;
+                            break;
+                        case 'Veteran':
+                            shouldUnlock = stats.level >= 10;
+                            break;
+                        case 'Credits Collector':
+                            shouldUnlock = stats.credits >= 10000;
+                            break;
+                    }
+                    
+                    if (shouldUnlock) {
+                        const unlockedAchievement = await this.dataManager.unlockAchievement(achievement.name);
+                        if (unlockedAchievement) {
+                            this.showAchievementNotification(unlockedAchievement);
+                            await this.awardXP(unlockedAchievement.xpReward, 'Achievement');
+                        }
+                    }
+                }
+            }
+
+            showXPIndicator(amount) {
+                AdvancedWeaponSystem.createDamageIndicator({ x: window.innerWidth / 2, y: 100 }, amount, 'xp');
+            }
+
+            showCreditsIndicator(amount) {
+                const indicator = document.createElement('div');
+                indicator.className = 'damage-indicator';
+                indicator.style.color = '#ffff00';
+                indicator.textContent = `+${amount} Credits`;
+                indicator.style.left = `${window.innerWidth / 2 + 100}px`;
+                indicator.style.top = '100px';
+                document.body.appendChild(indicator);
+                setTimeout(() => indicator.remove(), 1000);
+            }
+
+            showAchievementNotification(achievement) {
+                const notification = document.getElementById('achievementNotification');
+                document.getElementById('achievementTitle').textContent = 'Achievement Unlocked!';
+                document.getElementById('achievementDesc').textContent = achievement.name + ': ' + achievement.description;
+                notification.classList.add('show');
+                
+                setTimeout(() => {
+                    notification.classList.remove('show');
+                }, 4000);
+            }
+        }
+
+        /**
+         * @class AdvancedPhysicsEngine
+         * @description Manages the Matter.js physics world, engine, and renderer
+         */
+        class AdvancedPhysicsEngine {
+            constructor() {
+                this.engine = Engine.create();
+                this.world = this.engine.world;
+                this.canvas = document.getElementById('gameCanvas');
+                
+                this.world.gravity = { x: 0, y: 1.0 };
+                
+                this.render = Render.create({
+                    canvas: this.canvas,
+                    engine: this.engine,
+                    options: {
+                        width: window.innerWidth,
+                        height: window.innerHeight,
+                        wireframes: false,
+                        background: 'transparent',
+                        showAngleIndicator: false,
+                        hasBounds: true
+                    }
+                });
+
+                this.runner = Runner.create();
+            }
+        }
+
+        /**
+         * @class TerrainGenerator
+         * @description Generates dynamic terrain using Matter.js with proper ground collision
+         */
+        class TerrainGenerator {
+            static generate(width, height, segments, hillMin, hillMax, roughness, flatStartWidth = 400) {
+                const terrainPoints = [];
+                let y = height * 0.7;
+                
+                // Start with a point far to the left
+                terrainPoints.push({ x: -200, y });
+
+                // Create a flat starting section for reliable player spawn
+                const flatSegments = Math.floor(flatStartWidth / (width / segments));
+                for (let i = 0; i <= flatSegments; i++) {
+                    const x = (width / segments) * i;
+                    terrainPoints.push({ x, y: height * 0.7 });
+                }
+
+                // Continue with dynamic terrain generation after the flat section
+                for (let i = flatSegments + 1; i < segments; i++) {
+                    const x = (width / segments) * i;
+                    const yOffset = (Math.random() - 0.5) * roughness;
+                    y += yOffset;
+                    y = Math.max(height * 0.5, Math.min(height * 0.85, y));
+                    
+                    if (Math.random() < 0.15) {
+                        y += (Math.random() * (hillMax - hillMin) + hillMin) * (Math.random() < 0.5 ? 1 : -1);
+                    }
+                    terrainPoints.push({ x, y });
+                }
+                
+                // Close the polygon at the bottom
+                terrainPoints.push({ x: width + 200, y: terrainPoints[terrainPoints.length - 1].y });
+                terrainPoints.push({ x: width + 200, y: height + 100 });
+                terrainPoints.push({ x: -200, y: height + 100 });
+
+                // Create terrain using rectangles for more reliable physics
+                const terrainBodies = [];
+                
+                // Create the main terrain body using simplified vertices
+                try {
+                    const simplifiedPoints = this.simplifyTerrain(terrainPoints);
+                    const terrainBody = Bodies.fromVertices(width / 2, height / 2, [simplifiedPoints], {
+                        isStatic: true,
+                        render: {
+                            fillStyle: '#4a4a5e',
+                            strokeStyle: '#6a6a7e',
+                            lineWidth: 2
+                        },
+                        friction: 1.0,
+                        label: 'terrain'
+                    }, true);
+                    
+                    if (terrainBody) {
+                        terrainBodies.push(terrainBody);
+                    }
+                } catch (error) {
+                    console.warn('Complex terrain generation failed, using simple ground:', error);
+                }
+                
+                // Fallback: Create a simple rectangular ground
+                if (terrainBodies.length === 0) {
+                    const simpleGround = Bodies.rectangle(width / 2, height * 0.85, width + 400, 200, {
+                        isStatic: true,
+                        render: {
+                            fillStyle: '#4a4a5e',
+                            strokeStyle: '#6a6a7e',
+                            lineWidth: 2
+                        },
+                        friction: 1.0,
+                        label: 'terrain'
+                    });
+                    terrainBodies.push(simpleGround);
+                }
+
+                // Create a composite to hold all terrain bodies
+                const terrainComposite = Composite.create({
+                    label: 'terrainComposite',
+                    bodies: terrainBodies
+                });
+
+                // Store the ground level for easy access
+                terrainComposite.groundLevel = height * 0.7;
+                terrainComposite.getGroundY = function(x) {
+                    return this.groundLevel;
+                };
+
+                return terrainComposite;
+            }
+
+            static simplifyTerrain(points) {
+                // Simplify the terrain to reduce complexity
+                const simplified = [];
+                for (let i = 0; i < points.length; i += 2) {
+                    simplified.push(points[i]);
+                }
+                // Ensure we have the last point
+                if (simplified[simplified.length - 1] !== points[points.length - 1]) {
+                    simplified.push(points[points.length - 1]);
+                }
+                return simplified;
+            }
+
+            static getTerrainY(terrainComposite, x) {
+                // For simplified terrain, just return the ground level
+                if (terrainComposite && terrainComposite.getGroundY) {
+                    return terrainComposite.getGroundY(x);
+                }
+                
+                // Fallback calculation
+                if (terrainComposite && terrainComposite.bodies && terrainComposite.bodies.length > 0) {
+                    const firstBody = terrainComposite.bodies[0];
+                    if (firstBody.vertices && firstBody.vertices.length > 0) {
+                        // Find the highest point of the terrain at this x coordinate
+                        let minY = firstBody.vertices[0].y;
+                        for (const vertex of firstBody.vertices) {
+                            if (Math.abs(vertex.x - x) < 100 && vertex.y < minY) {
+                                minY = vertex.y;
+                            }
+                        }
+                        return minY;
+                    }
+                    return firstBody.position.y - 100; // Approximate ground level
+                }
+                
+                return 400; // Default fallback
+            }
+        }
+
+        /**
+         * @class VehicleEngineering
+         * @description Enhanced vehicle creation with unlock system
+         */
+        class VehicleEngineering {
+            static chassisConfigs = {
+                light: { name: 'Light Chassis', length: 90, height: 30, maxHealth: 80, armor: 0.1, power: 150, density: 0.001, cost: 100, unlockLevel: 1 },
+                medium: { name: 'Medium Chassis', length: 100, height: 35, maxHealth: 100, armor: 0.2, power: 120, density: 0.0015, cost: 250, unlockLevel: 3 },
+                heavy: { name: 'Heavy Chassis', length: 110, height: 40, maxHealth: 150, armor: 0.3, power: 90, density: 0.002, cost: 500, unlockLevel: 7 }
+            };
+
+            static weaponConfigs = {
+                kinetic: { name: 'Kinetic Cannon', type: 'kinetic', damage: 20, fireRate: 120, heat: 4, ammo: Infinity, length: 40, height: 6, color: '#FFFF00', cost: 50, unlockLevel: 1 },
+                explosive: { name: 'Explosive Launcher', type: 'explosive', damage: 70, fireRate: 800, heat: 15, ammo: 12, length: 50, height: 10, color: '#FF4500', cost: 200, unlockLevel: 5 },
+                energy: { name: 'Energy Blaster', type: 'energy', damage: 50, fireRate: 250, heat: 18, ammo: 50, length: 45, height: 8, color: '#FF00FF', cost: 300, unlockLevel: 10 }
+            };
+
+            static createAdvancedVehicle(x, y, config = {}) {
+                const { isPlayer = false, chassisType = 'medium', weaponSystems = ['kinetic'], ...vehicleConfig } = config;
+                const group = Body.nextGroup(true);
+                const specs = this.calculateVehicleSpecs(chassisType, weaponSystems, vehicleConfig);
+
+                const chassis = Bodies.rectangle(x, y, specs.length, specs.height, {
+                    collisionFilter: { group },
+                    render: { fillStyle: isPlayer ? '#00BFFF' : '#DC143C' },
+                    frictionAir: 0.02,
+                    density: specs.density,
+                    restitution: 0.1
+                });
+
+                const wheels = this.createWheelSystem(x, y, specs, group);
+                const attachedWeaponBodies = this.createWeaponSystems(chassis, specs.weaponSystems);
+                const suspension = this.createSuspensionSystem(chassis, wheels);
+                
+                const vehicle = Composite.create({
+                    label: isPlayer ? 'PlayerVehicle' : 'EnemyVehicle',
+                    bodies: [chassis, ...wheels, ...attachedWeaponBodies.bodies],
+                    constraints: [...suspension, ...attachedWeaponBodies.constraints]
+                });
+
+                vehicle.bodies.forEach(b => b.vehicleRef = vehicle);
+
+                Object.assign(vehicle, {
+                    chassis, wheels, weaponSystems: attachedWeaponBodies, specifications: specs, isPlayer,
+                    health: specs.maxHealth, maxHealth: specs.maxHealth,
+                    armor: specs.armor,
+                    energy: 100, maxEnergy: 100,
+                    heat: 0, maxHeat: 100,
+                    ammunition: {
+                        kinetic: specs.initialAmmo.kinetic,
+                        explosive: specs.initialAmmo.explosive,
+                        energy: specs.initialAmmo.energy
+                    },
+                    activeWeapon: 0,
+                    shieldActive: false,
+                    shieldHealth: 0,
+                    shieldMaxHealth: 150,
+                    specialCooldown: 0,
+                    lastSpecialTime: 0,
+                    scrap: 0
+                });
+                
+                return vehicle;
+            }
+
+            static calculateVehicleSpecs(chassisType, weaponTypes, additionalConfig) {
+                const chassisSpec = this.chassisConfigs[chassisType] || this.chassisConfigs.medium;
+                
+                const initialAmmo = { kinetic: 0, explosive: 0, energy: 0 };
+                let totalCost = chassisSpec.cost;
+                
+                weaponTypes.forEach(type => {
+                    const weaponCfg = this.weaponConfigs[type];
+                    if (weaponCfg) {
+                        if (type === 'kinetic') initialAmmo.kinetic = Infinity;
+                        else initialAmmo[type] = (initialAmmo[type] || 0) + weaponCfg.ammo;
+                        totalCost += weaponCfg.cost;
+                    }
+                });
+
+                return {
+                    ...chassisSpec,
+                    weaponSystems: weaponTypes,
+                    initialAmmo,
+                    totalCost,
+                    ...additionalConfig
+                };
+            }
+
+            static createWheelSystem(x, y, specs, group) {
+                const radius = 25;
+                const wheels = [];
+                const wheelPositions = [-specs.length / 2.5, specs.length / 2.5];
+
+                wheelPositions.forEach(offsetX => {
+                    const wheel = Bodies.circle(x + offsetX, y + 25, radius, {
+                        collisionFilter: { group },
+                        friction: 1.0,
+                        render: { fillStyle: '#222' },
+                    });
+                    wheels.push(wheel);
+                });
+                return wheels;
+            }
+
+            static createSuspensionSystem(chassis, wheels) {
+                const constraints = [];
+                wheels.forEach((wheel, index) => {
+                    const chassisWidth = chassis.bounds.max.x - chassis.bounds.min.x;
+                    const offsetX = (index === 0 ? -chassisWidth / 2 : chassisWidth / 2) * 0.8;
+                    
+                    const suspension = Constraint.create({
+                        bodyA: chassis,
+                        pointA: { x: offsetX, y: 15 },
+                        bodyB: wheel,
+                        stiffness: 0.06,
+                        damping: 0.1,
+                        render: { visible: false }
+                    });
+                    constraints.push(suspension);
+                });
+                return constraints;
+            }
+
+            static createWeaponSystems(chassis, weaponTypes = ['kinetic']) {
+                const bodies = [];
+                const constraints = [];
+                weaponTypes.forEach((type, index) => {
+                    if(!type) return;
+                    const weapon = this.createWeapon(chassis, type, index);
+                    bodies.push(weapon.body);
+                    constraints.push(weapon.constraint);
+                });
+                return { bodies, constraints };
+            }
+
+            static createWeapon(chassis, weaponType, mountIndex = 0) {
+                const config = this.weaponConfigs[weaponType];
+                if (!config) {
+                    console.warn(`Unknown weapon type: ${weaponType}. Defaulting to kinetic.`);
+                    return this.createWeapon(chassis, 'kinetic', mountIndex);
+                }
+
+                const offset = { x: 20, y: -10 - (mountIndex * 10) };
+
+                const weaponBody = Bodies.rectangle(chassis.position.x + offset.x, chassis.position.y + offset.y, config.length, config.height, {
+                    render: { fillStyle: config.color },
+                    isSensor: true
+                });
+
+                const constraint = Constraint.create({
+                    bodyA: chassis,
+                    pointA: offset,
+                    bodyB: weaponBody,
+                    length: 0,
+                    stiffness: 1,
+                    render: { visible: false }
+                });
+
+                Object.assign(weaponBody, {
+                    weaponType: config.type,
+                    damage: config.damage,
+                    fireRate: config.fireRate,
+                    muzzleVelocity: config.muzzleVelocity,
+                    heatGeneration: config.heat,
+                    lastFired: 0,
+                    mountIndex
+                });
+                return { body: weaponBody, constraint };
+            }
+        }
+
+        /**
+         * @class AdvancedAI
+         * @description Enhanced AI with adaptive difficulty
+         */
+        class AdvancedAI {
+            constructor(vehicle, difficulty = 1) {
+                this.vehicle = vehicle;
+                this.difficulty = difficulty;
+                this.state = 'idle';
+                this.decisionInterval = Math.max(200, 1000 - (difficulty * 50));
+                this.lastDecisionTime = 0;
+                this.targetLeadFactor = Math.min(0.8, 0.3 + (difficulty * 0.05));
+                this.dodgeChance = Math.min(0.1, 0.01 + (difficulty * 0.005));
+                this.adaptiveSkill = 0.5; // Skill level that adapts based on player performance
+            }
+
+            update(player) {
+                const now = Date.now();
+                if (now - this.lastDecisionTime > this.decisionInterval) {
+                    this.makeDecision(player);
+                    this.lastDecisionTime = now;
+                }
+                this.executeBehavior(player);
+                this.adaptDifficulty(player);
+            }
+
+            adaptDifficulty(player) {
+                // Adapt AI skill based on player performance
+                const playerHealthPercent = player.health / player.maxHealth;
+                const aiHealthPercent = this.vehicle.health / this.vehicle.maxHealth;
+                
+                if (playerHealthPercent > aiHealthPercent + 0.3) {
+                    this.adaptiveSkill = Math.min(1.0, this.adaptiveSkill + 0.01);
+                } else if (playerHealthPercent < aiHealthPercent - 0.3) {
+                    this.adaptiveSkill = Math.max(0.2, this.adaptiveSkill - 0.01);
+                }
+            }
+
+            makeDecision(player) {
+                const distanceToPlayer = Vector.magnitude(Vector.sub(player.chassis.position, this.vehicle.chassis.position));
+                const healthPercentage = this.vehicle.health / this.vehicle.maxHealth;
+                const heatPercentage = this.vehicle.heat / this.vehicle.maxHeat;
+
+                if (healthPercentage < 0.3 || heatPercentage > 0.8) {
+                    this.state = 'retreating';
+                } else if (distanceToPlayer < 700) {
+                    this.state = 'engaging';
+                } else {
+                    this.state = 'idle';
+                }
+
+                this.switchWeaponAI(distanceToPlayer);
+            }
+
+            executeBehavior(player) {
+                switch (this.state) {
+                    case 'engaging':
+                        this.maintainOptimalDistance(player.chassis.position, 500);
+                        this.fireAtTarget(player);
+                        this.tryDodge();
+                        break;
+                    case 'retreating':
+                        this.moveAwayFrom(player.chassis.position);
+                        break;
+                    case 'idle':
+                        if (Math.random() < 0.01) {
+                            this.moveToward({ x: this.vehicle.chassis.position.x + (Math.random() - 0.5) * 500, y: this.vehicle.chassis.position.y });
+                        }
+                        break;
+                }
+            }
+
+            moveToward(targetPos) {
+                const dir = Vector.normalise(Vector.sub(targetPos, this.vehicle.chassis.position));
+                if (Math.abs(this.vehicle.chassis.velocity.x) < 10) {
+                    Body.setAngularVelocity(this.vehicle.wheels[dir.x > 0 ? 1 : 0], 0.5 * Math.sign(dir.x) * (1 + this.difficulty * 0.1 * this.adaptiveSkill));
+                }
+            }
+
+            moveAwayFrom(targetPos) {
+                const dir = Vector.normalise(Vector.sub(this.vehicle.chassis.position, targetPos));
+                if (Math.abs(this.vehicle.chassis.velocity.x) < 10) {
+                    Body.setAngularVelocity(this.vehicle.wheels[dir.x > 0 ? 1 : 0], 0.5 * Math.sign(dir.x) * (1 + this.difficulty * 0.1 * this.adaptiveSkill));
+                }
+            }
+
+            maintainOptimalDistance(targetPos, range) {
+                const distance = Vector.magnitude(Vector.sub(targetPos, this.vehicle.chassis.position));
+                if (distance > range + 100) {
+                    this.moveToward(targetPos);
+                } else if (distance < range - 100) {
+                    this.moveAwayFrom(targetPos);
+                }
+            }
+
+            fireAtTarget(targetVehicle) {
+                const weapon = this.vehicle.weaponSystems.bodies[this.vehicle.activeWeapon || 0];
+                if (!weapon) return;
+
+                const projectileConfig = AdvancedWeaponSystem.projectileTypes[weapon.weaponType];
+                const projectileSpeed = projectileConfig.speed;
+
+                let aimX = targetVehicle.chassis.position.x;
+                let aimY = targetVehicle.chassis.position.y;
+
+                if (!projectileConfig.hitscan && projectileSpeed > 0) {
+                    const timeToTarget = Vector.magnitude(Vector.sub(targetVehicle.chassis.position, this.vehicle.chassis.position)) / projectileSpeed;
+                    aimX = targetVehicle.chassis.position.x + targetVehicle.chassis.velocity.x * timeToTarget * this.targetLeadFactor * this.adaptiveSkill;
+                    aimY = targetVehicle.chassis.position.y + targetVehicle.chassis.velocity.y * timeToTarget * this.targetLeadFactor * this.adaptiveSkill;
+                }
+
+                const inaccuracy = Math.max(0, 150 - (this.difficulty * 10 * this.adaptiveSkill));
+                aimX += (Math.random() - 0.5) * inaccuracy;
+                aimY += (Math.random() - 0.5) * inaccuracy;
+
+                AdvancedWeaponSystem.fireWeapon(this.vehicle, aimX, aimY);
+            }
+
+            tryDodge() {
+                if (Math.random() < this.dodgeChance * this.adaptiveSkill) {
+                    const dodgeDirection = Math.random() < 0.5 ? 1 : -1;
+                    Body.setAngularVelocity(this.vehicle.wheels[dodgeDirection > 0 ? 1 : 0], 1.0 * dodgeDirection * this.adaptiveSkill);
+                }
+            }
+
+            switchWeaponAI(distanceToPlayer) {
+                const currentWeaponType = this.vehicle.weaponSystems.bodies[this.vehicle.activeWeapon]?.weaponType;
+                
+                if (distanceToPlayer < 300 && this.vehicle.ammunition.explosive > 0 && currentWeaponType !== 'explosive') {
+                    const explosiveWeaponIndex = this.vehicle.weaponSystems.bodies.findIndex(w => w.weaponType === 'explosive');
+                    if (explosiveWeaponIndex !== -1) this.vehicle.activeWeapon = explosiveWeaponIndex;
+                } else if (distanceToPlayer >= 300 && distanceToPlayer < 800 && this.vehicle.ammunition.energy > 0 && currentWeaponType !== 'energy') {
+                    const energyWeaponIndex = this.vehicle.weaponSystems.bodies.findIndex(w => w.weaponType === 'energy');
+                    if (energyWeaponIndex !== -1) this.vehicle.activeWeapon = energyWeaponIndex;
+                } else if (currentWeaponType !== 'kinetic') {
+                    const kineticWeaponIndex = this.vehicle.weaponSystems.bodies.findIndex(w => w.weaponType === 'kinetic');
+                    if (kineticWeaponIndex !== -1) this.vehicle.activeWeapon = kineticWeaponIndex;
+                }
+            }
+        }
+
+        /**
+         * @class AdvancedWeaponSystem
+         * @description Enhanced weapon system with improved effects
+         */
+        class AdvancedWeaponSystem {
+            static projectileTypes = {
+                kinetic: { speed: 25, damage: 20, explosive: false, color: '#FFFF00', life: 2000, hitscan: false },
+                explosive: { speed: 15, damage: 70, explosive: true, radius: 80, color: '#FF4500', life: 3000, hitscan: false },
+                energy: { speed: 40, damage: 50, explosive: false, color: '#FF00FF', life: 100, hitscan: true }
+            };
+
+            static fireWeapon(vehicle, targetX, targetY) {
+                const weapon = vehicle.weaponSystems.bodies[vehicle.activeWeapon || 0];
+                if (!weapon) return false;
+
+                const now = Date.now();
+                if (now - weapon.lastFired < weapon.fireRate || vehicle.heat > 95) {
+                    return false;
+                }
+
+                const ammoType = weapon.weaponType;
+                if (vehicle.ammunition[ammoType] <= 0) {
+                    AdvancedSoundSystem.playEmptySound();
+                    return false;
+                }
+
+                const projectileConfig = this.projectileTypes[weapon.weaponType];
+                if (projectileConfig.hitscan) {
+                    this.fireHitscan(weapon, targetX, targetY, vehicle);
+                } else {
+                    this.fireProjectile(weapon, targetX, targetY, vehicle);
+                }
+
+                weapon.lastFired = now;
+                vehicle.heat += weapon.heatGeneration;
+                if (vehicle.ammunition[ammoType] !== Infinity) {
+                    vehicle.ammunition[ammoType]--;
+                }
+                AdvancedSoundSystem.playWeaponSound(weapon.weaponType);
+                AdvancedParticleSystem.createMuzzleFlash(weapon.position, weapon.weaponType);
+                return true;
+            }
+
+            static fireProjectile(weapon, targetX, targetY, vehicle) {
+                const config = this.projectileTypes[weapon.weaponType];
+                const angle = Math.atan2(targetY - weapon.position.y, targetX - weapon.position.x);
+                const velocity = { x: Math.cos(angle) * config.speed, y: Math.sin(angle) * config.speed };
+
+                const projectile = Bodies.circle(weapon.position.x, weapon.position.y, config.explosive ? 5 : 3, {
+                    render: { fillStyle: config.color },
+                    frictionAir: 0.005,
+                    restitution: 0.1,
+                    density: 0.1,
+                    collisionFilter: { mask: ~vehicle.chassis.collisionFilter.group }
+                });
+
+                Object.assign(projectile, {
+                    ...config,
+                    createdAt: Date.now(),
+                    lifeTime: config.life,
+                    firedBy: vehicle
+                });
+                
+                Body.setVelocity(projectile, Vector.add(velocity, vehicle.chassis.velocity));
+                
+                game.projectiles.push(projectile);
+                World.add(game.physics.world, projectile);
+            }
+
+            static fireHitscan(weapon, targetX, targetY, vehicle) {
+                const config = this.projectileTypes[weapon.weaponType];
+                const startPoint = weapon.position;
+                const endPoint = { x: targetX, y: targetY };
+
+                const allBodies = Composite.allBodies(game.physics.world);
+                const collidableBodies = allBodies.filter(b => !b.isSensor && b.vehicleRef !== vehicle);
+
+                const hits = Query.ray(collidableBodies, startPoint, endPoint);
+                let finalEndPoint = endPoint;
+
+                if (hits.length > 0) {
+                    finalEndPoint = hits[0].point;
+                    const hitBody = hits[0].body;
+                    this.dealDamage(hitBody, config.damage);
+                    AdvancedParticleSystem.createImpactSparks(finalEndPoint);
+                }
+                
+                AdvancedParticleSystem.createLaserBeam(startPoint, finalEndPoint, config.color);
+            }
+            
+            static dealDamage(body, damage) {
+                const vehicle = body.vehicleRef;
+                if (vehicle) {
+                    let damageToDeal = damage;
+
+                    if (vehicle.shieldActive && vehicle.shieldHealth > 0) {
+                        const shieldDamage = Math.min(vehicle.shieldHealth, damageToDeal);
+                        vehicle.shieldHealth -= shieldDamage;
+                        damageToDeal -= shieldDamage;
+                        if (vehicle.shieldHealth <= 0) {
+                            vehicle.shieldActive = false;
+                        }
+                    }
+                    
+                    if (damageToDeal > 0) {
+                        const actualDamage = Math.max(1, damageToDeal - (vehicle.armor * 20));
+                        vehicle.health = Math.max(0, vehicle.health - actualDamage);
+                        this.createDamageIndicator(body.position, actualDamage, 'damage');
+                        
+                        // Award XP for damage dealt (if player is dealing damage)
+                        if (game.player && body.vehicleRef !== game.player) {
+                            game.progression.awardXP(Math.floor(actualDamage / 5), 'Combat');
+                        }
+                        
+                        if (vehicle.health <= 0) {
+                            game.destroyVehicle(vehicle);
+                        }
+                    }
+                }
+            }
+
+            static createDamageIndicator(position, amount, type) {
+                const indicator = document.createElement('div');
+                indicator.className = `damage-indicator ${type}`;
+                indicator.textContent = (type === 'heal' ? '+' : type === 'xp' ? '+' : '') + Math.round(amount) + (type === 'xp' ? ' XP' : '');
+                const screenPos = game.worldToScreen(position);
+                indicator.style.left = `${screenPos.x}px`;
+                indicator.style.top = `${screenPos.y}px`;
+                document.body.appendChild(indicator);
+                setTimeout(() => indicator.remove(), 1000);
+            }
+        }
+
+        /**
+         * @class AdvancedParticleSystem
+         * @description Enhanced particle effects
+         */
+        class AdvancedParticleSystem {
+            static createMuzzleFlash(position, weaponType) {
+                const flashColors = {
+                    kinetic: '#FFA500',
+                    explosive: '#FFD700',
+                    energy: '#ADD8E6'
+                };
+                const color = flashColors[weaponType] || '#FFFFFF';
+
+                const screenPos = game.worldToScreen(position);
+                const particleCount = 5 + Math.random() * 5;
+
+                for (let i = 0; i < particleCount; i++) {
+                    const particle = document.createElement('div');
+                    particle.className = 'muzzle-particle';
+                    particle.style.backgroundColor = color;
+                    particle.style.width = `${5 + Math.random() * 10}px`;
+                    particle.style.height = `${5 + Math.random() * 10}px`;
+                    
+                    const offsetX = (Math.random() - 0.5) * 20;
+                    const offsetY = (Math.random() - 0.5) * 20;
+
+                    particle.style.left = `${screenPos.x + offsetX}px`;
+                    particle.style.top = `${screenPos.y + offsetY}px`;
+                    
+                    document.body.appendChild(particle);
+                    setTimeout(() => particle.remove(), 200);
+                }
+            }
+
+            static createExplosion(position, size = 1) {
+                const particleCount = 25 * size;
+                for (let i = 0; i < particleCount; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = (2 + Math.random() * 8) * size;
+                    const particleSize = (1 + Math.random() * 4) * size;
+                    const color = ['#FF4500', '#FF6500', '#FF8500', '#FFA500'][Math.floor(Math.random() * 4)];
+                    
+                    const particle = Bodies.circle(position.x, position.y, particleSize, {
+                        render: { fillStyle: color },
+                        frictionAir: 0.05,
+                        restitution: 0.5,
+                        isSensor: true
+                    });
+                    
+                    Body.setVelocity(particle, { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed - Math.random() * 2 });
+                    particle.lifeTime = 800 + Math.random() * 1000;
+                    particle.createdAt = Date.now();
+                    game.particles.push(particle);
+                    World.add(game.physics.world, particle);
+                }
+                this.createShockwave(position, size * 120);
+                AdvancedSoundSystem.playExplosionSound(size);
+            }
+
+            static createShockwave(position, radius) {
+                const shockwave = document.createElement('div');
+                shockwave.className = 'shockwave';
+                const screenPos = game.worldToScreen(position);
+                shockwave.style.left = `${screenPos.x}px`;
+                shockwave.style.top = `${screenPos.y}px`;
+                shockwave.style.width = `${radius * 2}px`;
+                shockwave.style.height = `${radius * 2}px`;
+                document.body.appendChild(shockwave);
+                setTimeout(() => shockwave.remove(), 500);
+            }
+
+            static createImpactSparks(position) {
+                const screenPos = game.worldToScreen(position);
+                const sparkCount = 10 + Math.random() * 10;
+
+                for (let i = 0; i < sparkCount; i++) {
+                    const spark = document.createElement('div');
+                    spark.className = 'spark-particle';
+                    spark.style.backgroundColor = `rgba(255, 255, ${Math.floor(Math.random() * 100)}, 1)`;
+                    spark.style.width = `${2 + Math.random() * 3}px`;
+                    spark.style.height = `${2 + Math.random() * 3}px`;
+
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 5 + Math.random() * 15;
+                    const velX = Math.cos(angle) * speed;
+                    const velY = Math.sin(angle) * speed;
+
+                    spark.style.left = `${screenPos.x}px`;
+                    spark.style.top = `${screenPos.y}px`;
+
+                    spark.dataset.targetX = screenPos.x + velX * 2;
+                    spark.dataset.targetY = screenPos.y + velY * 2;
+
+                    document.body.appendChild(spark);
+
+                    requestAnimationFrame(() => {
+                        spark.style.transition = `transform 0.3s ease-out, opacity 0.3s ease-out`;
+                        spark.style.transform = `translate(-50%, -50%) translate(${velX * 2}px, ${velY * 2}px)`;
+                        spark.style.opacity = '0';
+                    });
+
+                    setTimeout(() => spark.remove(), 300);
+                }
+            }
+
+            static createLaserBeam(start, end, color) {
+                const beam = { start, end, color, lifeTime: 100, createdAt: Date.now() };
+                game.particles.push(beam);
+            }
+        }
+
+        /**
+         * @class AdvancedSoundSystem
+         * @description Enhanced sound system with Web Audio API
+         */
+        class AdvancedSoundSystem {
+            static audioContext = null;
+            static masterGain = null;
+
+            static init() {
+                if (this.audioContext) return;
+                try {
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    this.masterGain = this.audioContext.createGain();
+                    this.masterGain.connect(this.audioContext.destination);
+                    const initialVolume = parseFloat(document.getElementById('masterVolume')?.value || '0.2');
+                    this.masterGain.gain.value = initialVolume;
+                } catch (e) {
+                    console.error("Web Audio API not supported or failed to initialize:", e);
+                }
+            }
+
+            static playSound({ freq, decay, type, vol }) {
+                if (!this.audioContext) return;
+
+                let source;
+                if (type === 'white_noise') {
+                    const bufferSize = this.audioContext.sampleRate * decay;
+                    const buffer = this.audioContext.createBuffer(1, bufferSize, this.audioContext.sampleRate);
+                    const output = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        output[i] = Math.random() * 2 - 1;
+                    }
+                    source = this.audioContext.createBufferSource();
+                    source.buffer = buffer;
+                } else {
+                    source = this.audioContext.createOscillator();
+                    source.type = type;
+                    source.frequency.value = freq;
+                }
+                
+                const gain = this.audioContext.createGain();
+
+                source.connect(gain);
+                gain.connect(this.masterGain);
+
+                gain.gain.setValueAtTime(vol, this.audioContext.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.audioContext.currentTime + decay);
+
+                source.start();
+                source.stop(this.audioContext.currentTime + decay);
+            }
+
+            static playWeaponSound(type) {
+                const configs = {
+                    kinetic: { freq: 400, decay: 0.1, type: 'sawtooth', vol: 0.5 },
+                    explosive: { freq: 80, decay: 0.4, type: 'sawtooth', vol: 0.8 },
+                    energy: { freq: 800, decay: 0.15, type: 'sine', vol: 0.4 }
+                };
+                this.playSound(configs[type] || configs.kinetic);
+            }
+
+            static playExplosionSound(intensity = 1) {
+                this.playSound({ freq: 40 + (intensity * 10), decay: 0.8 * intensity, type: 'sine', vol: 0.6 * intensity });
+                this.playSound({ freq: 0, decay: 0.5 * intensity, type: 'white_noise', vol: 0.4 * intensity });
+            }
+
+            static playEmptySound() {
+                this.playSound({ freq: 100, decay: 0.05, type: 'square', vol: 0.4 });
+            }
+
+            static setMasterVolume(volume) {
+                if (this.masterGain) {
+                    this.masterGain.gain.value = volume;
+                }
+            }
+        }
+
+        /**
+         * @class AdvancedGameEngine
+         * @description Enhanced main game engine with AI, progression, and persistence
+         */
+        class AdvancedGameEngine {
+            constructor() {
+                this.physics = new AdvancedPhysicsEngine();
+                this.world = this.physics.world;
+                this.render = this.physics.render;
+                
+                this.gameState = 'menu';
+                this.score = 0;
+                this.wave = 0;
+                this.killCount = 0;
+                this.enemies = [];
+                this.projectiles = [];
+                this.particles = [];
+                this.powerUps = [];
+                this.player = null;
+                
+                this.camera = { x: 0, y: 0, target: null, smoothFactor: 0.08 };
+                this.controls = { moveLeft: false, moveRight: false, special: false };
+                
+                this.lastFrameTime = 0;
+                this.frameRate = 60;
+
+                this.playerConfig = {
+                    chassisType: 'medium',
+                    weaponSystems: ['kinetic', 'explosive', 'energy']
+                };
+
+                this.customization = {
+                    selectedChassis: 'medium',
+                    selectedWeapons: ['kinetic', 'explosive', 'energy']
+                };
+
+                // Initialize enhanced systems
+                this.dataManager = new EnhancedDataManager();
+                this.aiManager = new AdvancedAIManager(this.dataManager);
+                this.progression = new ProgressionSystem(this.dataManager);
+                
+                this.lastAIMissionUpdate = 0;
+                this.aiUpdateInterval = 15000; // 15 seconds default
+
+                this.setupEventListeners();
+                this.terrain = null;
+                
+                // Load player data after database is ready
+                this.initializeAsync();
+            }
+
+            async initializeAsync() {
+                try {
+                    // Wait for database to be ready before loading player data
+                    await this.dataManager.ensureReady();
+                    await this.loadPlayerData();
+                } catch (error) {
+                    console.warn('Failed to initialize async components:', error);
+                    // Continue with default values
+                    this.updatePlayerUI({
+                        level: 1,
+                        xp: 0,
+                        credits: 1000,
+                        totalKills: 0,
+                        totalDamage: 0,
+                        unlocks: ['light_chassis', 'kinetic_weapon']
+                    });
+                }
+            }
+
+            async loadPlayerData() {
+                try {
+                    const playerData = await this.dataManager.getPlayerData();
+                    if (playerData) {
+                        this.updatePlayerUI(playerData);
+                    }
+                } catch (error) {
+                    console.warn('Failed to load player data:', error);
+                    // Use default data if loading fails
+                    this.updatePlayerUI({
+                        level: 1,
+                        xp: 0,
+                        credits: 1000,
+                        totalKills: 0,
+                        totalDamage: 0,
+                        unlocks: ['light_chassis', 'kinetic_weapon']
+                    });
+                }
+            }
+
+            updatePlayerUI(playerData) {
+                if (!playerData) {
+                    console.warn('No player data provided to updatePlayerUI');
+                    return;
+                }
+                
+                try {
+                    document.getElementById('playerLevel').textContent = playerData.level || 1;
+                    document.getElementById('creditsDisplay').textContent = `CREDITS: ${playerData.credits || 0}`;
+                    
+                    // Update XP bar
+                    const xpProgress = this.progression.getXPProgress(playerData.xp || 0, playerData.level || 1);
+                    document.getElementById('xpFill').style.width = `${xpProgress * 100}%`;
+                } catch (error) {
+                    console.warn('Error updating player UI:', error);
+                }
+            }
+
+            start() {
+                Render.run(this.render);
+                Runner.run(this.physics.runner, this.physics.engine);
+                this.gameLoop();
+                this.startAIMissionUpdates();
+            }
+
+            async startAIMissionUpdates() {
+                // Generate initial mission brief
+                this.updateAIMissionBrief();
+                
+                // Set up periodic updates
+                setInterval(() => {
+                    if (this.gameState === 'playing') {
+                        this.updateAIMissionBrief();
+                    }
+                }, this.aiUpdateInterval);
+            }
+
+            async updateAIMissionBrief() {
+                const context = {
+                    wave: this.wave,
+                    level: (await this.dataManager.getPlayerData())?.level || 1,
+                    enemyCount: this.enemies.length
+                };
+                
+                const brief = await this.aiManager.generateMissionBrief(context);
+                const missionElement = document.getElementById('aiMissionText');
+                if (missionElement) {
+                    missionElement.innerHTML = brief;
+                }
+            }
+
+            gameLoop(time) {
+                this.updatePerformanceMetrics(time);
+                if (this.gameState === 'playing') {
+                    this.update(time);
+                }
+                this.renderCustomParticles();
+                this.updateUI();
+                requestAnimationFrame((t) => this.gameLoop(t));
+            }
+
+            update(time) {
+                this.applyPlayerInput();
+                this.updatePlayerSystems(time);
+                this.updateEnemies();
+                this.updateProjectilesAndParticles();
+                this.updateCamera();
+                
+                if (this.enemies.length === 0) {
+                    this.spawnEnemyWave();
+                }
+            }
+            
+            async initializeBattle(mode) {
+                if (this.terrain) {
+                    World.remove(this.world, this.terrain);
+                }
+                Composite.clear(this.world, false, true);
+                
+                this.enemies = [];
+                this.projectiles = [];
+                this.particles = [];
+                this.powerUps = [];
+                this.score = 0;
+                this.wave = 0;
+                this.killCount = 0;
+
+                const worldWidth = window.innerWidth * 4;
+                const worldHeight = window.innerHeight * 2;
+                this.terrain = TerrainGenerator.generate(worldWidth, worldHeight, 100, 50, 200, 100, 800);
+                World.add(this.world, this.terrain);
+
+                const playerSpawnX = 800;
+                const playerGroundY = TerrainGenerator.getTerrainY(this.terrain, playerSpawnX);
+                const playerSpawnY = playerGroundY - (VehicleEngineering.chassisConfigs[this.playerConfig.chassisType].height / 2) - 30;
+
+                document.getElementById('mainMenu').classList.add('hidden');
+                document.getElementById('vehicleCustomizationMenu').classList.add('hidden');
+                document.getElementById('settingsMenu').classList.add('hidden');
+                this.gameState = 'playing';
+                
+                this.player = VehicleEngineering.createAdvancedVehicle(playerSpawnX, playerSpawnY, {
+                    isPlayer: true,
+                    chassisType: this.playerConfig.chassisType,
+                    weaponSystems: this.playerConfig.weaponSystems
+                });
+                World.add(this.world, this.player);
+                this.camera.target = this.player.chassis;
+
+                this.showNotification(`${mode.toUpperCase()} MODE START!`);
+                this.updateAIMissionBrief();
+            }
+            
+            setupEventListeners() {
+                window.addEventListener('resize', () => this.handleResize());
+                window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+                window.addEventListener('keyup', (e) => this.handleKeyUp(e));
+                
+                document.getElementById('gameCanvas').addEventListener('click', (e) => {
+                    if (this.gameState === 'playing' && this.player) {
+                        const worldX = e.clientX + this.camera.x;
+                        const worldY = e.clientY + this.camera.y;
+                        AdvancedWeaponSystem.fireWeapon(this.player, worldX, worldY);
+                    }
+                });
+
+                const addControlListeners = (id, key) => {
+                    const el = document.getElementById(id);
+                    el.addEventListener('mousedown', () => this.controls[key] = true);
+                    el.addEventListener('mouseup', () => this.controls[key] = false);
+                    el.addEventListener('mouseleave', () => this.controls[key] = false);
+                    el.addEventListener('touchstart', (e) => { e.preventDefault(); this.controls[key] = true; }, { passive: false });
+                    el.addEventListener('touchend', (e) => { e.preventDefault(); this.controls[key] = false; });
+                };
+                addControlListeners('moveLeft', 'moveLeft');
+                addControlListeners('moveRight', 'moveRight');
+                addControlListeners('specialAbility', 'special');
+
+                document.getElementById('masterVolume').addEventListener('input', (e) => {
+                    AdvancedSoundSystem.setMasterVolume(parseFloat(e.target.value));
+                });
+
+                document.getElementById('aiFrequency').addEventListener('input', (e) => {
+                    this.aiUpdateInterval = parseFloat(e.target.value) * 1000;
+                });
+                
+                Events.on(this.physics.engine, 'collisionStart', (event) => {
+                    event.pairs.forEach(pair => {
+                        this.handleCollision(pair.bodyA, pair.bodyB);
+                    });
+                });
+            }
+            
+            handleCollision(bodyA, bodyB) {
+                const projectileA = this.projectiles.find(p => p.id === bodyA.id);
+                const projectileB = this.projectiles.find(p => p.id === bodyB.id);
+
+                if (projectileA || projectileB) {
+                    const projectile = projectileA || projectileB;
+                    const target = projectile.id === bodyA.id ? bodyB : bodyA;
+                    this.handleProjectileHit(projectile, target);
+                    return;
+                }
+
+                const powerUp = this.powerUps.find(p => p.id === bodyA.id || p.id === bodyB.id);
+                if(this.player && this.player.chassis){
+                    const playerBody = Composite.allBodies(this.player).find(b => b.id === bodyA.id || b.id === bodyB.id);
+                    if (powerUp && playerBody) {
+                        this.collectPowerUp(powerUp);
+                    }
+                }
+            }
+            
+            handleProjectileHit(projectile, target) {
+                if (target.isSensor || !this.projectiles.includes(projectile) || (target.vehicleRef && projectile.firedBy && target.vehicleRef.id === projectile.firedBy.id) ) {
+                    return;
+                }
+
+                AdvancedWeaponSystem.dealDamage(target, projectile.damage);
+                
+                if (projectile.explosive) {
+                    AdvancedParticleSystem.createExplosion(projectile.position, 1.5);
+                } else {
+                    AdvancedParticleSystem.createImpactSparks(projectile.position);
+                }
+                
+                World.remove(this.world, projectile);
+                this.projectiles = this.projectiles.filter(p => p.id !== projectile.id);
+
+                if (target.vehicleRef && !target.vehicleRef.isPlayer) {
+                    this.score += 5;
+                }
+            }
+
+            applyPlayerInput() {
+                if (!this.player) return;
+                const torque = 0.8;
+                if (this.controls.moveLeft) {
+                    Body.setAngularVelocity(this.player.wheels[0], -torque);
+                }
+                if (this.controls.moveRight) {
+                    Body.setAngularVelocity(this.player.wheels[1], torque);
+                }
+                if (this.controls.special) {
+                    this.activateSpecial();
+                }
+            }
+
+            updatePlayerSystems(time) {
+                if (!this.player) return;
+                this.player.specialCooldown = Math.max(0, this.player.lastSpecialTime + 10000 - time);
+                this.player.heat = Math.max(0, this.player.heat - 0.2);
+                this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 0.05);
+
+                if (this.player.shieldActive && this.player.shieldHealth <= 0) {
+                    this.player.shieldActive = false;
+                }
+                
+                if (this.player.shieldBody) {
+                    if (this.player.shieldActive) {
+                        Body.setPosition(this.player.shieldBody, this.player.chassis.position);
+                        this.player.shieldBody.render.opacity = 0.3 + (this.player.shieldHealth / this.player.shieldMaxHealth) * 0.4;
+                    } else {
+                        this.player.shieldBody.render.opacity = 0;
+                    }
+                }
+            }
+
+            activateSpecial() {
+                if (!this.player || this.player.specialCooldown > 0 || this.player.energy < 50) return;
+                
+                this.player.energy -= 50;
+                this.player.lastSpecialTime = Date.now();
+                this.player.shieldActive = true;
+                this.player.shieldHealth = this.player.shieldMaxHealth;
+
+                if (!this.player.shieldBody) {
+                    const shieldBody = Bodies.circle(this.player.chassis.position.x, this.player.chassis.position.y, 80, {
+                        isSensor: true,
+                        isStatic: true,
+                        render: { fillStyle: '#00aaff', opacity: 0.7 }
+                    });
+                    this.player.shieldBody = shieldBody;
+                    World.add(this.world, shieldBody);
+                }
+            }
+
+            dropPowerUp(position) {
+                const types = ['health', 'energy', 'ammo'];
+                const type = types[Math.floor(Math.random() * types.length)];
+                const colors = { health: '#44ff44', energy: '#4488ff', ammo: '#ffff44' };
+
+                const powerUp = Bodies.rectangle(position.x, position.y, 30, 30, {
+                    isSensor: true,
+                    render: { fillStyle: colors[type], strokeStyle: '#fff', lineWidth: 2 },
+                    restitution: 0.5
+                });
+                powerUp.powerUpType = type;
+                this.powerUps.push(powerUp);
+                World.add(this.world, powerUp);
+            }
+
+            collectPowerUp(powerUp) {
+                if (!this.player) return;
+
+                switch (powerUp.powerUpType) {
+                    case 'health':
+                        const healAmount = 50;
+                        this.player.health = Math.min(this.player.maxHealth, this.player.health + healAmount);
+                        AdvancedWeaponSystem.createDamageIndicator(this.player.chassis.position, healAmount, 'heal');
+                        break;
+                    case 'energy':
+                        this.player.energy = this.player.maxEnergy;
+                        break;
+                    case 'ammo':
+                        this.player.ammunition.explosive += 5;
+                        this.player.ammunition.energy += 25;
+                        break;
+                }
+                World.remove(this.world, powerUp);
+                this.powerUps = this.powerUps.filter(p => p.id !== powerUp.id);
+            }
+
+            updateEnemies() {
+                this.enemies.forEach(enemy => {
+                    if (enemy.ai && this.player) {
+                        enemy.ai.update(this.player);
+                    }
+                });
+            }
+
+            updateProjectilesAndParticles() {
+                const now = Date.now();
+                this.projectiles = this.projectiles.filter(p => {
+                    if (now - p.createdAt > p.lifeTime) {
+                        World.remove(this.world, p);
+                        return false;
+                    }
+                    return true;
+                });
+                this.particles = this.particles.filter(p => now - p.createdAt < p.lifeTime);
+            }
+
+            renderCustomParticles() {
+                const ctx = this.render.context;
+                ctx.save();
+                ctx.translate(-this.camera.x, -this.camera.y);
+
+                this.particles.forEach(p => {
+                    if (p.start && p.end) {
+                        ctx.beginPath();
+                        ctx.moveTo(p.start.x, p.start.y);
+                        ctx.lineTo(p.end.x, p.end.y);
+                        ctx.strokeStyle = p.color;
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+                });
+                ctx.restore();
+            }
+
+            updateCamera() {
+                if (!this.camera.target) return;
+
+                const playerPos = this.camera.target.position;
+                const targetX = playerPos.x - window.innerWidth / 2;
+                const targetY = playerPos.y - window.innerHeight / 1.5;
+
+                this.camera.x += (targetX - this.camera.x) * this.camera.smoothFactor;
+                this.camera.y += (targetY - this.camera.y) * this.camera.smoothFactor;
+
+                Render.lookAt(this.render, {
+                    min: { x: this.camera.x, y: this.camera.y },
+                    max: { x: this.camera.x + window.innerWidth, y: this.camera.y + window.innerHeight }
+                });
+            }
+            
+            async destroyVehicle(vehicle) {
+                AdvancedParticleSystem.createExplosion(vehicle.chassis.position, 2.5);
+
+                if (vehicle.isPlayer) {
+                    this.gameOver();
+                } else {
+                    const scrapGained = 10 + Math.floor(Math.random() * 15 * this.wave);
+                    if(this.player) this.player.scrap += scrapGained;
+                    this.score += 100 * this.wave;
+                    this.killCount++;
+
+                    // Award XP for kill
+                    await this.progression.awardXP(25 + (this.wave * 5), 'Kill');
+
+                    if (Math.random() < 0.3) {
+                        this.dropPowerUp(vehicle.chassis.position);
+                    }
+                    
+                    this.enemies = this.enemies.filter(e => e.id !== vehicle.id);
+                    Composite.remove(this.world, vehicle);
+
+                    // Check achievements
+                    const playerData = await this.dataManager.getPlayerData();
+                    await this.progression.checkAchievements({
+                        totalKills: playerData.totalKills + 1,
+                        maxWave: Math.max(this.wave, playerData.maxWave || 0),
+                        totalDamage: playerData.totalDamage,
+                        level: playerData.level,
+                        credits: playerData.credits
+                    });
+
+                    // Update player stats
+                    await this.dataManager.updatePlayerData({
+                        totalKills: playerData.totalKills + 1,
+                        maxWave: Math.max(this.wave, playerData.maxWave || 0)
+                    });
+                }
+            }
+
+            async gameOver() {
+                this.gameState = 'gameOver';
+                
+                // Save game history
+                await this.dataManager.addGameHistory({
+                    mode: 'survival',
+                    score: this.score,
+                    kills: this.killCount,
+                    survivalTime: Date.now() - this.battleStartTime,
+                    dateCompleted: new Date()
+                });
+
+                this.showNotification(`MISSION FAILED - Final Score: ${this.score}`, 4000);
+                setTimeout(() => {
+                    document.getElementById('mainMenu').classList.remove('hidden');
+                }, 4000);
+            }
+
+            handleResize() {
+                this.render.canvas.width = window.innerWidth;
+                this.render.canvas.height = window.innerHeight;
+                this.render.options.width = window.innerWidth;
+                this.render.options.height = window.innerHeight;
+
+                const radarCanvas = document.getElementById('radarCanvas');
+                const radarDisplay = document.querySelector('.radar-display');
+                if (radarDisplay && radarCanvas) {
+                    radarCanvas.width = radarDisplay.offsetWidth;
+                    radarCanvas.height = radarDisplay.offsetHeight;
+                }
+            }
+
+            handleKeyDown(e) {
+                if (this.gameState === 'playing') {
+                    switch(e.key.toLowerCase()) {
+                        case 'a': case 'arrowleft': this.controls.moveLeft = true; break;
+                        case 'd': case 'arrowright': this.controls.moveRight = true; break;
+                        case ' ': this.controls.special = true; break;
+                        case '1': this.switchWeapon(0); break;
+                        case '2': this.switchWeapon(1); break;
+                        case '3': this.switchWeapon(2); break;
+                    }
+                }
+            }
+
+            handleKeyUp(e) {
+                if (this.gameState === 'playing') {
+                    switch(e.key.toLowerCase()) {
+                        case 'a': case 'arrowleft': this.controls.moveLeft = false; break;
+                        case 'd': case 'arrowright': this.controls.moveRight = false; break;
+                        case ' ': this.controls.special = false; break;
+                    }
+                }
+            }
+
+            switchWeapon(index) {
+                if (this.player && this.player.weaponSystems.bodies[index]) {
+                    this.player.activeWeapon = index;
+                    document.querySelectorAll('.weapon-slot').forEach((slot, i) => {
+                        slot.classList.toggle('active', i === index);
+                    });
+                }
+            }
+
+            updateUI() {
+                if (this.player && this.player.chassis) {
+                    document.getElementById('hullFill').style.width = `${(this.player.health / this.player.maxHealth) * 100}%`;
+                    document.getElementById('shieldFill').style.width = this.player.shieldActive ? `${(this.player.shieldHealth / this.player.shieldMaxHealth) * 100}%` : '0%';
+                    document.getElementById('powerFill').style.width = `${(this.player.energy / this.player.maxEnergy) * 100}%`;
+                    document.getElementById('heatFill').style.width = `${(this.player.heat / this.player.maxHeat) * 100}%`;
+                    
+                    document.getElementById('kineticAmmo').innerHTML = this.player.ammunition.kinetic === Infinity ? '&infin;' : this.player.ammunition.kinetic;
+                    document.getElementById('explosiveAmmo').textContent = this.player.ammunition.explosive === Infinity ? '∞' : this.player.ammunition.explosive;
+                    document.getElementById('energyAmmo').textContent = this.player.ammunition.energy === Infinity ? '∞' : this.player.ammunition.energy;
+                    document.getElementById('scrapDisplay').textContent = `SCRAP: ${this.player.scrap}`;
+                    
+                    document.getElementById('specialAbility').classList.toggle('cooldown', this.player.specialCooldown > 0);
+                }
+                
+                document.getElementById('scoreDisplay').textContent = `SCORE: ${this.score}`;
+                document.getElementById('enemyCount').textContent = this.enemies.length;
+                document.getElementById('waveNumber').textContent = this.wave;
+                document.getElementById('killCount').textContent = this.killCount;
+
+                const debugPanel = document.getElementById('physicsDebug');
+                if(debugPanel.style.display !== 'none'){
+                    document.getElementById('fpsCounter').textContent = this.frameRate;
+                    document.getElementById('bodyCount').textContent = Composite.allBodies(this.world).length;
+                    document.getElementById('aiCallsCount').textContent = this.aiManager.aiCalls;
+                    document.getElementById('dbOpsCount').textContent = this.dataManager.dbOperations;
+                    if(this.player) {
+                        document.getElementById('velocityDisplay').textContent = Vector.magnitude(this.player.chassis.velocity).toFixed(1);
+                    }
+                }
+                this.updateRadar();
+            }
+
+            updateRadar() {
+                const radarCanvas = document.getElementById('radarCanvas');
+                const ctx = radarCanvas.getContext('2d');
+                const width = radarCanvas.width, height = radarCanvas.height;
+                ctx.clearRect(0, 0, width, height);
+
+                ctx.beginPath();
+                ctx.arc(width / 2, height / 2, Math.min(width, height) / 2 - 2, 0, Math.PI * 2);
+                ctx.strokeStyle = '#00ff00';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.closePath();
+
+                if (!this.player) return;
+
+                const scale = 20;
+                ctx.fillStyle = '#00ff00';
+                ctx.fillRect(width/2 - 2, height/2 - 2, 4, 4);
+
+                this.enemies.forEach(enemy => {
+                    const relativePosition = Vector.sub(enemy.chassis.position, this.player.chassis.position);
+                    const x = width/2 + (relativePosition.x / scale);
+                    const y = height/2 + (relativePosition.y / scale);
+
+                    const distFromCenter = Math.sqrt(Math.pow(x - width/2, 2) + Math.pow(y - height/2, 2));
+                    if (distFromCenter <= (Math.min(width, height) / 2 - 2)) {
+                        ctx.fillStyle = '#ff4444';
+                        ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+                    }
+                });
+            }
+
+            updatePerformanceMetrics(time) {
+                if (!this.lastFrameTime) {
+                    this.lastFrameTime = time;
+                    return;
+                }
+                const deltaTime = time - this.lastFrameTime;
+                this.frameRate = deltaTime > 0 ? Math.round(1000 / deltaTime) : 60;
+                this.lastFrameTime = time;
+            }
+
+            worldToScreen(worldPos) {
+                return {
+                    x: worldPos.x - this.camera.x,
+                    y: worldPos.y - this.camera.y
+                };
+            }
+
+            showNotification(text, duration = 2000) {
+                const notificationElement = document.createElement('div');
+                notificationElement.className = 'mission-overlay';
+                notificationElement.innerHTML = `<div class="mission-title">${text}</div>`;
+                document.body.appendChild(notificationElement);
+                setTimeout(() => notificationElement.remove(), duration);
+            }
+
+            spawnEnemyWave() {
+                this.wave++;
+                const waveSize = 1 + this.wave;
+                for (let i = 0; i < waveSize; i++) {
+                    const playerX = this.player ? this.player.chassis.position.x : 0;
+                    const spawnX = playerX + (Math.random() < 0.5 ? -1 : 1) * (1000 + Math.random() * 500);
+                    
+                    let enemyChassisType = 'light';
+                    if (this.wave >= 3) enemyChassisType = 'medium';
+                    if (this.wave >= 6) enemyChassisType = 'heavy';
+
+                    let enemyWeaponSystems = ['kinetic'];
+                    if (this.wave >= 2) enemyWeaponSystems.push('explosive');
+                    if (this.wave >= 4) enemyWeaponSystems.push('energy');
+                    enemyWeaponSystems = [...new Set(enemyWeaponSystems)].slice(0, 3);
+
+                    const enemyGroundY = TerrainGenerator.getTerrainY(this.terrain, spawnX);
+                    const enemySpawnY = enemyGroundY - (VehicleEngineering.chassisConfigs[enemyChassisType].height / 2) - 30;
+
+                    const enemy = VehicleEngineering.createAdvancedVehicle(spawnX, enemySpawnY, {
+                        isPlayer: false,
+                        chassisType: enemyChassisType,
+                        weaponSystems: enemyWeaponSystems
+                    });
+                    enemy.ai = new AdvancedAI(enemy, this.wave);
+                    this.enemies.push(enemy);
+                    World.add(this.world, enemy);
+                }
+                this.showNotification(`WAVE ${this.wave} INCOMING!`);
+                this.updateAIMissionBrief();
+            }
+
+            showCustomizationMenu() {
+                document.getElementById('mainMenu').classList.add('hidden');
+                document.getElementById('vehicleCustomizationMenu').classList.remove('hidden');
+                this.gameState = 'customizing';
+                this.populateCustomizationOptions();
+                this.updateCustomizationStats();
+            }
+
+            hideCustomizationMenu() {
+                document.getElementById('vehicleCustomizationMenu').classList.add('hidden');
+                document.getElementById('mainMenu').classList.remove('hidden');
+                this.gameState = 'menu';
+            }
+
+            async populateCustomizationOptions() {
+                try {
+                    const playerData = await this.dataManager.getPlayerData();
+                    if (!playerData) {
+                        console.warn('No player data available, using defaults');
+                        return;
+                    }
+                    
+                    const chassisOptionsDiv = document.getElementById('chassisOptions');
+                    chassisOptionsDiv.innerHTML = '';
+                    
+                    for (const type in VehicleEngineering.chassisConfigs) {
+                        const config = VehicleEngineering.chassisConfigs[type];
+                        const isUnlocked = playerData.unlocks.includes(`${type}_chassis`) || config.unlockLevel <= playerData.level;
+                        const canAfford = playerData.credits >= config.cost;
+                        
+                        const optionDiv = document.createElement('div');
+                        optionDiv.className = `customization-option ${this.customization.selectedChassis === type ? 'selected' : ''} ${!isUnlocked ? 'locked' : ''}`;
+                        optionDiv.dataset.chassisType = type;
+                        optionDiv.innerHTML = `<strong>${config.name}</strong><br>HP: ${config.maxHealth}<br>Armor: ${config.armor * 100}%<br>Cost: ${config.cost}C`;
+                        
+                        if (isUnlocked) {
+                            optionDiv.addEventListener('click', () => {
+                                if (canAfford || this.customization.selectedChassis === type) {
+                                    this.customization.selectedChassis = type;
+                                    this.populateCustomizationOptions();
+                                    this.updateCustomizationStats();
+                                }
+                            });
+                        }
+                        chassisOptionsDiv.appendChild(optionDiv);
+                    }
+
+                    const weaponOptionsDiv = document.getElementById('weaponOptions');
+                    weaponOptionsDiv.innerHTML = '';
+                    
+                    for (const type in VehicleEngineering.weaponConfigs) {
+                        const config = VehicleEngineering.weaponConfigs[type];
+                        const isUnlocked = playerData.unlocks.includes(`${type}_weapon`) || config.unlockLevel <= playerData.level;
+                        const isSelected = this.customization.selectedWeapons.includes(type);
+                        
+                        const optionDiv = document.createElement('div');
+                        optionDiv.className = `customization-option ${isSelected ? 'selected' : ''} ${!isUnlocked ? 'locked' : ''}`;
+                        optionDiv.dataset.weaponType = type;
+                        const shotsPerSecond = (1000 / config.fireRate).toFixed(1);
+                        optionDiv.innerHTML = `<strong>${config.name}</strong><br>Dmg: ${config.damage}<br>Rate: ${shotsPerSecond}/s<br>Cost: ${config.cost}C`;
+                        
+                        if (isUnlocked) {
+                            optionDiv.addEventListener('click', () => {
+                                this.toggleWeaponSelection(type);
+                            });
+                        }
+                        weaponOptionsDiv.appendChild(optionDiv);
+                    }
+                } catch (error) {
+                    console.warn('Error populating customization options:', error);
+                    this.showNotification('Error loading vehicle options. Please try again.', 3000);
+                }
+            }
+
+            toggleWeaponSelection(weaponType) {
+                const index = this.customization.selectedWeapons.indexOf(weaponType);
+                if (index > -1) {
+                    this.customization.selectedWeapons.splice(index, 1);
+                } else if (this.customization.selectedWeapons.length < 3) {
+                    this.customization.selectedWeapons.push(weaponType);
+                } else {
+                    this.showNotification('You can select a maximum of 3 weapons.');
+                }
+                this.populateCustomizationOptions();
+                this.updateCustomizationStats();
+            }
+
+            updateCustomizationStats() {
+                const chassisConfig = VehicleEngineering.chassisConfigs[this.customization.selectedChassis];
+                document.getElementById('statHealth').textContent = chassisConfig.maxHealth;
+                document.getElementById('statArmor').textContent = `${chassisConfig.armor * 100}%`;
+                document.getElementById('statPower').textContent = chassisConfig.power;
+                
+                let totalCost = chassisConfig.cost;
+                this.customization.selectedWeapons.forEach(type => {
+                    const weaponCfg = VehicleEngineering.weaponConfigs[type];
+                    if (weaponCfg) totalCost += weaponCfg.cost;
+                });
+                document.getElementById('statCost').textContent = totalCost;
+
+                const selectedWeaponsDisplay = document.getElementById('selectedWeaponsDisplay');
+                selectedWeaponsDisplay.innerHTML = '';
+                if (this.customization.selectedWeapons.length === 0) {
+                    selectedWeaponsDisplay.textContent = 'No weapons selected.';
+                } else {
+                    this.customization.selectedWeapons.forEach(type => {
+                        const weaponConfig = VehicleEngineering.weaponConfigs[type];
+                        const div = document.createElement('div');
+                        div.textContent = weaponConfig ? weaponConfig.name : 'Unknown Weapon';
+                        selectedWeaponsDisplay.appendChild(div);
+                    });
+                }
+            }
+
+            async applyCustomization() {
+                if (this.customization.selectedWeapons.length === 0) {
+                    this.showNotification('Please select at least one weapon.');
+                    return;
+                }
+                
+                try {
+                    const playerData = await this.dataManager.getPlayerData();
+                    if (!playerData) {
+                        this.showNotification('Unable to load player data. Please try again.');
+                        return;
+                    }
+                    
+                    const totalCost = this.calculateTotalCost();
+                    
+                    if (playerData.credits < totalCost) {
+                        this.showNotification('Insufficient credits for this configuration.');
+                        return;
+                    }
+
+                    // Deduct credits
+                    await this.dataManager.updatePlayerData({
+                        credits: playerData.credits - totalCost
+                    });
+
+                    this.playerConfig.chassisType = this.customization.selectedChassis;
+                    this.playerConfig.weaponSystems = [...this.customization.selectedWeapons];
+                    this.battleStartTime = Date.now();
+                    this.initializeBattle('skirmish');
+                } catch (error) {
+                    console.warn('Error applying customization:', error);
+                    this.showNotification('Error configuring vehicle. Please try again.');
+                }
+            }
+
+            calculateTotalCost() {
+                const chassisConfig = VehicleEngineering.chassisConfigs[this.customization.selectedChassis];
+                let totalCost = chassisConfig.cost;
+                this.customization.selectedWeapons.forEach(type => {
+                    const weaponCfg = VehicleEngineering.weaponConfigs[type];
+                    if (weaponCfg) totalCost += weaponCfg.cost;
+                });
+                return totalCost;
+            }
+
+            showSettingsMenu() {
+                document.getElementById('mainMenu').classList.add('hidden');
+                document.getElementById('settingsMenu').classList.remove('hidden');
+                this.gameState = 'settings';
+                document.getElementById('masterVolume').value = AdvancedSoundSystem.masterGain?.gain.value || 0.2;
+                document.getElementById('aiFrequency').value = this.aiUpdateInterval / 1000;
+            }
+
+            hideSettingsMenu() {
+                document.getElementById('settingsMenu').classList.add('hidden');
+                document.getElementById('mainMenu').classList.remove('hidden');
+                this.gameState = 'menu';
+            }
+
+            toggleDebug() {
+                const debugPanel = document.getElementById('physicsDebug');
+                debugPanel.style.display = debugPanel.style.display === 'none' ? 'block' : 'none';
+            }
+
+            async resetProgress() {
+                if (confirm('This will reset ALL progress including achievements, levels, and credits. Are you sure?')) {
+                    await this.dataManager.db.delete();
+                    location.reload();
+                }
+            }
+
+            async generateMissionBrief() {
+                this.updateAIMissionBrief();
+            }
+
+            async showTacticalAnalysis() {
+                if (!this.player) {
+                    this.showNotification('Start a battle to see tactical analysis.');
+                    return;
+                }
+
+                const playerStats = {
+                    health: (this.player.health / this.player.maxHealth) * 100,
+                    ammo: this.player.ammunition.kinetic + this.player.ammunition.explosive + this.player.ammunition.energy
+                };
+
+                const enemyData = {
+                    count: this.enemies.length,
+                    avgHealth: this.enemies.reduce((sum, e) => sum + (e.health / e.maxHealth), 0) / this.enemies.length * 100 || 0
+                };
+
+                const analysis = await this.aiManager.generateTacticalAnalysis(playerStats, enemyData);
+                this.showNotification(`TACTICAL ANALYSIS:\n${analysis}`, 5000);
+            }
+
+            showCareer() {
+                this.showNotification('Career Mode - Coming Soon!\nDefeat enemies to unlock new campaigns.', 3000);
+            }
+
+            showVehicleDesigner() {
+                this.showNotification('Advanced Vehicle Designer - Coming Soon!\nCreate custom chassis and weapon configurations.', 3000);
+            }
+
+            async showAchievements() {
+                const achievements = await this.dataManager.getAchievements();
+                const unlockedCount = achievements.filter(a => a.unlocked).length;
+                this.showNotification(`ACHIEVEMENTS: ${unlockedCount}/${achievements.length} Unlocked\nComplete objectives to earn XP and unlock content.`, 4000);
+            }
+
+            async showLeaderboards() {
+                const leaderboard = await this.dataManager.getLeaderboard('all', 5);
+                let leaderText = 'TOP SCORES:\n';
+                leaderboard.forEach((entry, index) => {
+                    leaderText += `${index + 1}. ${entry.score} pts (Wave ${entry.wave || 'N/A'})\n`;
+                });
+                this.showNotification(leaderText, 6000);
+            }
+        }
+
+        // Global game instance
+        let game;
+        
+        // Initialize the game when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            game = new AdvancedGameEngine();
+            document.body.addEventListener('click', () => AdvancedSoundSystem.init(), { once: true });
+            game.start();
+        });
+    </script>
+</body>
+</html>
+                  
